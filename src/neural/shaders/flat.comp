@@ -1,0 +1,150 @@
+// Palette indices to light, several to a pixel, with the photographs where there are any
+vec4 photoTexel(int n, ivec2 p) {
+    const ivec2 s = layer[n].photoSize;
+    p = clamp(p, ivec2(0), s - 1);
+    const vec4 c = unpackUnorm4x8(photo[layer[n].start + p.y * s.x + p.x]);
+    return vec4(decode(c.rgb), c.a);
+}
+vec3 photoAt(int n, vec2 uv) {
+    const vec2 p = uv * vec2(layer[n].photoSize) - 0.5;
+    const ivec2 i = ivec2(floor(p));
+    const vec2 f = fract(p);
+    return mix(mix(photoTexel(n, i).rgb, photoTexel(n, i + ivec2(1, 0)).rgb, f.x),
+               mix(photoTexel(n, i + ivec2(0, 1)).rgb, photoTexel(n, i + ivec2(1, 1)).rgb, f.x), f.y);
+}
+float smoothNoise(vec2 p, uint s) {
+    const ivec2 i = ivec2(floor(p));
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(random(i, s), random(i + ivec2(1, 0), s), f.x),
+               mix(random(i + ivec2(0, 1), s), random(i + ivec2(1, 1), s), f.x), f.y);
+}
+// The photograph's own detail carried along a little way, over and over: two copies half a turn
+// apart, each unseen at the moment it jumps back
+vec3 carried(int n, vec2 uv, vec2 by, float turn) {
+    const float a = fract(turn), b = fract(turn + 0.5);
+    return mix(photoAt(n, uv + by * (a - 0.5)), photoAt(n, uv + by * (b - 0.5)), abs(2.0 * a - 1.0));
+}
+
+vec3 moving(int n, vec2 uv) {
+    const uint m = uint(photoTexel(n, ivec2(uv * vec2(layer[n].photoSize))).a * 255.0 + 0.5);
+    const float much = float(m & 63u) / 63.0 * motion;
+    if (much == 0.0) return photoAt(n, uv);
+    const vec2 p = uv * vec2(320, 200);
+    if ((m >> 6) == 1u) {                                          // a lake: ripples, long and flat, that drift
+        const vec2 q = p * vec2(0.09, 0.45);
+        const vec2 wave = vec2(smoothNoise(q + vec2(time * 0.35, time * 0.5), 11u),
+                               smoothNoise(q * 1.3 + vec2(-time * 0.3, time * 0.7), 12u)) - 0.5;
+        const vec3 c = carried(n, uv + wave * vec2(5.0, 2.2) / vec2(320, 200) * much, vec2(-7.0 / 320.0, 0) * much, time / 7.0);
+        return c * (1.0 + 0.35 * much * wave.y);
+    }
+    if ((m >> 6) == 2u) {                                          // running down
+        const vec3 c = carried(n, uv, vec2(0, -9.0 / 200.0) * much, time / 2.6);
+        return c * (1.0 + 0.5 * much * (smoothNoise(vec2(p.x * 0.3, p.y * 0.12 - time * 1.4), 13u) - 0.5));
+    }
+    const vec2 q = p * vec2(0.014, 0.03);                          // air: mist that drifts and thins
+    const float mist = smoothNoise(q + vec2(time * 0.06, 0), 14u) * 0.65 + smoothNoise(q * 2.3 + vec2(time * 0.13, time * 0.02), 15u) * 0.35;
+    const vec3 c = photoAt(n, uv);
+    return c * (1.0 + 0.5 * much * (mist - 0.5));
+}
+
+vec4 spriteTexel(int start, ivec2 s, ivec2 p) {
+    p = clamp(p, ivec2(0), s - 1);
+    const vec4 c = unpackUnorm4x8(paint[start + p.y * s.x + p.x]);
+    return vec4(decode(c.rgb), c.a);
+}
+// A painted figure where pixel p of the game's shows it
+vec4 painted(Drawn d, File f, ivec2 p) {
+    vec2 at = ((vec2(p) + 0.5) * vec2(320, 200) / vec2(size * smoothing) - d.corner) * d.scale;
+    // Its next smaller copies follow one another; take the one whose pixels are about as large as those asked for
+    float step_ = abs(d.scale.y) * 200.0 / float(size.y * smoothing);
+    int start = f.start;
+    ivec2 s = ivec2(f.width, f.height);
+    for (int l = 1; l < f.levels && step_ > 1.5; ++l) {
+        start += s.x * s.y;
+        s = max(s / 2, ivec2(1));
+        at *= 0.5;
+        step_ *= 0.5;
+    }
+    at -= 0.5;
+    const ivec2 i = ivec2(floor(at));
+    const vec2 q = fract(at);
+    return mix(mix(spriteTexel(start, s, i), spriteTexel(start, s, i + ivec2(1, 0)), q.x),
+               mix(spriteTexel(start, s, i + ivec2(0, 1)), spriteTexel(start, s, i + ivec2(1, 1)), q.x), q.y);
+}
+
+// A beam of light through it, that the game drew in this colour
+vec3 lighter(vec3 c, vec3 beam) { return max(c, c * 0.75 + beam * 0.35); }
+
+// Broadly what colour the photograph has at this row
+vec3 broadly(int n, float x, float row) {
+    vec3 sum = vec3(0);
+    for (int i = -4; i <= 4; ++i) sum += photoAt(n, vec2(clamp(x + float(i) * 0.03, 0.0, 1.0), (row - float(layer[n].dy)) / 200.0));
+    return sum / 9.0 + 0.004;
+}
+
+// Where one place slides after another, both come to the same light and colour at the line where they meet
+vec3 meeting(int n, vec3 c, float x, float row) {
+    const int m = 1 - n;
+    const bool above = layer[n].bottom == layer[m].top;
+    if (layers != 2 || (!above && layer[m].bottom != layer[n].top)) return c;
+    const float line = float(above ? layer[n].bottom : layer[n].top), near = exp(-abs(row - line) / 25.0), side = above ? -3.0 : 3.0;
+    if (near < 0.03) return c;
+    const vec3 gain = clamp(broadly(m, x, line - side) / broadly(n, x, line + side), vec3(0.2), vec3(5.0));
+    return c * pow(gain, vec3(0.5 * near));
+}
+
+void main() {
+    const ivec2 at = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(at, size))) return;
+    vec4 sum = vec4(0);
+    float weights = 0.0;
+    vec3 real[2] = {vec3(0), vec3(0)};
+    for (int n = 0; n < layers; ++n) {
+        const float row = (float(at.y) + 0.5) / float(size.y) * 200.0;
+        if (row < float(layer[n].top) - 1.0 || row > float(layer[n].bottom) + 1.0) continue;
+        const float x = (float(at.x) + 0.5) / float(size.x);
+        real[n] = meeting(n, moving(n, vec2(x, (row - float(layer[n].dy)) / 200.0)), x, row);
+    }
+    for (int j = 0; j < smoothing; ++j) for (int i = 0; i < smoothing; ++i) {
+        const ivec2 p = at * smoothing + ivec2(i, j);
+        const uint c = uint(pixels[p.y * size.x * smoothing + p.x]);
+        vec3 colour = palette[c & 15u].rgb;
+        const int n = scenery(p, c);
+        if (n >= 0) {
+            const vec3 whole = changed(layer[n].change, real[n]);
+            if ((c & (DARKER | LIGHTER)) == 0u) {
+                // The scene fades and flashes by changing its colours: so does the photograph
+                const vec3 was = layer[n].palette[c & 15u].rgb;
+                const vec3 expected = changed(layer[n].change, was);
+                // What this one colour does by itself, such as a lamp that goes on
+                const vec3 faded = whole * clamp((colour + 0.01) / (expected + 0.01), 0.0, 4.0);
+                // Where it becomes quite another one, only the light and dark of the photograph are kept
+                const vec3 hue = (colour + 0.02) / (luma(colour) + 0.02) - (expected + 0.02) / (luma(expected) + 0.02);
+                const vec3 dyed = colour * clamp((luma(whole) + 0.004) / (luma(expected) + 0.004), 0.0, 3.0);
+                colour = mix(colour, mix(faded, dyed, smoothstep(0.3, 1.2, length(hue))), layer[n].palette[0].a);
+            } else {
+                colour = (c & DARKER) != 0u ? whole * 0.3 : lighter(whole, colour);
+            }
+        }
+        const uint o = (c & TEXT) != 0u ? 0u : owner(p);
+        if (o != 0u) {
+            const Drawn d = places[o];
+            const File f = files[d.file];
+            if (f.kind == int(SHADOW_)) {
+                colour *= 1.0 - painted(d, f, p).a;
+            } else if (n < 0) {
+                vec3 own = colour;
+                if (f.kind == int(PAINTED_)) own = mix(colour, changed(f.change, painted(d, f, p).rgb), f.shown);
+                else own = colour * (1.0 + glow * 3.0 * smoothstep(0.15, 0.7, max(colour.r, max(colour.g, colour.b))));
+                if ((c & (DARKER | LIGHTER)) != 0u && f.kind == int(PAINTED_)) own = (c & DARKER) != 0u ? own * 0.3 : lighter(own, colour);
+                colour = own;
+            }
+        }
+        // What shines counts for less, or its edges would be as jagged as if they had not been smoothed
+        const float w = 1.0 / (1.0 + max(colour.r, max(colour.g, colour.b)));
+        sum += vec4(colour * w, float((c & TEXT) >> 4));
+        weights += w;
+    }
+    imageStore(flat_, at, vec4(sum.rgb / weights, sum.a / float(smoothing * smoothing)));
+}

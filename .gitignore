@@ -1,0 +1,20 @@
+# Build outputs
+dist/
+.dev/
+__pycache__/
+*.pyc
+*.o
+*.swp
+.DS_Store
+
+# Never commit local emulator cores fetched via fetch_cores.sh
+emulators/cores/genesis_plus_gx_libretro.so
+emulators/cores/picodrive_libretro.so
+emulators/cores/snes9x_libretro.so
+emulators/cores/opera_libretro.so
+
+# Never commit console BIOS files or proprietary DLLs
+*.dll
+bios/
+*.rom
+*.bin.bak

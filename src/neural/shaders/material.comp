@@ -1,0 +1,106 @@
+// The network takes a rendered scene and makes it look real. Flat shapes tell it nothing about what they
+// are made of or where the light is, so they are given a surface and some light first.
+float noise(vec2 p, uint s) {
+    const ivec2 i = ivec2(floor(p));
+    vec2 f = fract(p);
+    f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    return mix(mix(random(i, s), random(i + ivec2(1, 0), s), f.x),
+               mix(random(i + ivec2(0, 1), s), random(i + ivec2(1, 1), s), f.x), f.y);
+}
+// Rough at every size, as rock and bark are; in units of the game's 320x200 screen
+float surface(vec2 p, uint s) {
+    float sum = 0.0, size_ = 0.5;
+    for (int o = 0; o < 6; ++o) {
+        sum += size_ * noise(p, s + uint(o));
+        p = mat2(1.6, 1.2, -1.2, 1.6) * p;
+        size_ *= 0.5;
+    }
+    return sum;
+}
+float softLuma(vec2 uv, float lod) { return sqrt(luma(textureLod(blurred, uv, lod).rgb)); }
+
+// A smaller copy of the picture, without its pixels showing as squares
+vec3 wide(vec2 uv, float lod) {
+    const vec2 d = exp2(lod) / vec2(size);
+    vec3 sum = textureLod(blurred, uv, lod).rgb * 4.0;
+    for (int i = -1; i <= 1; i += 2) {
+        sum += (textureLod(blurred, uv + vec2(i, 0) * d, lod).rgb + textureLod(blurred, uv + vec2(0, i) * d, lod).rgb) * 2.0;
+        sum += textureLod(blurred, uv + vec2(i, i) * d, lod).rgb + textureLod(blurred, uv + vec2(i, -i) * d, lod).rgb;
+    }
+    return sum / 16.0;
+}
+
+void main() {
+    const ivec2 at = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(at, size))) return;
+    vec4 base = imageLoad(flat_, at);
+    const vec2 uv = (vec2(at) + 0.5) / vec2(size);
+    const float unit = float(size.y) / 200.0;              // one of the game's own pixels
+    const float level = log2(unit);
+
+    const ivec2 middle = at * smoothing + smoothing / 2;
+    const uint pixel = uint(pixels[middle.y * size.x * smoothing + middle.x]);
+    const uint colour = pixel & 15u;
+    const float drawn = scenery(middle, pixel) >= 0 || owner(middle) != 0u ? 0.0 : 1.0;   // a photograph has its materials and light already
+    const vec2 p = (vec2(at) + 0.5) / unit;
+
+    // What shines has no hard edges, and is never quite still: brightest inside, with something streaming through it
+    const uint o = (pixel & TEXT) != 0u ? 0u : owner(middle);
+    if (o != 0u && glow > 0.0 && files[places[o].file].kind == int(LIGHT_)) {
+        const vec3 soft = wide(uv, level + 0.6), inner = wide(uv, level + 2.0);
+        const float deep = clamp(luma(inner) / max(luma(base.rgb), 0.01), 0.0, 1.2);
+        const float a = surface(p * vec2(0.10, 0.07) + vec2(time * 0.25, time * 0.9), 91u);
+        const float b = surface(p * vec2(0.22, 0.15) - vec2(time * 0.4, time * 0.5) + a * 1.5, 92u);
+        const float stream = smoothstep(0.25, 0.75, 0.5 * (a + b));
+        vec3 shine = mix(base.rgb, soft, 0.7) * mix(0.55, 1.35, stream) * mix(0.7, 1.15, deep);
+        shine += luma(shine) * 0.5 * smoothstep(0.55, 1.0, stream * deep);       // the hottest of it is white
+        base.rgb = mix(base.rgb, shine, min(glow * 1.6, 1.0));
+    }
+
+    // The palest colours are the sky and what is far away: air, with little surface to see
+    const float solid = drawn * (1.0 - 0.93 * smoothstep(0.18, 0.6, luma(base.rgb)));
+    const float rough = texture_ * solid;
+
+    // Height: rounded towards the shape's edges, plus the roughness of the surface. Each colour has its own.
+    vec2 slope = vec2(0);
+    for (int i = 0; i < 3; ++i) {
+        const float lod = level + float(i);
+        const vec2 d = exp2(lod) / vec2(size);
+        slope += vec2(softLuma(uv + vec2(d.x, 0), lod) - softLuma(uv - vec2(d.x, 0), lod),
+                      softLuma(uv + vec2(0, d.y), lod) - softLuma(uv - vec2(0, d.y), lod)) * 0.6;
+    }
+    slope *= relief * (0.4 * drawn + 0.9 * solid);
+    const float e = 0.35, h = surface(p * 0.35, colour * 16u);
+    slope += vec2(surface((p + vec2(e, 0)) * 0.35, colour * 16u) - h,
+                  surface((p + vec2(0, e)) * 0.35, colour * 16u) - h) / e * rough * 0.9;
+
+    // The light comes from above, and from wherever it is brighter
+    const vec2 step_ = 40.0 / vec2(320, 200);
+    const float far = level + 5.0;
+    const vec2 brighter = vec2(softLuma(uv + vec2(step_.x, 0), far) - softLuma(uv - vec2(step_.x, 0), far),
+                               softLuma(uv + vec2(0, step_.y), far) - softLuma(uv - vec2(0, step_.y), far));
+    const vec3 to_light = normalize(vec3(vec2(-0.35, -0.7) + brighter * 4.0 * light, 1.1));
+    const vec3 normal = normalize(vec3(-slope, 1.0));
+    float shade = max(dot(normal, to_light), 0.0) / to_light.z;
+    shade = mix(1.0, shade, 0.85 * drawn);
+
+    // Light bounces about and spills over; the air glows a little around what is bright
+    const vec3 near_ = wide(uv, level + 2.5);
+    const vec3 room = textureLod(blurred, uv, far).rgb;
+    const float mottled = mix(1.0, 0.62 + 0.76 * h, rough);
+    const float here = luma(base.rgb), around = luma(room);
+    const float lit = mix(1.0, clamp(sqrt((around + 0.02) / (here + 0.02)), 0.75, 1.3), light * 0.6 * drawn);
+    vec3 c = base.rgb * mottled * shade * lit;
+    c += (base.rgb + 0.03) * near_ * light * 0.18 * solid + max(near_ - base.rgb, 0.0) * light * 0.10;
+    // What shines is brighter than the picture can be: it lights up the air, near and far
+    for (int i = 0; i < 3; ++i)
+        c += max(wide(uv, level + 1.0 + 1.5 * float(i)) - 1.0, 0.0) * glow * (0.30 - 0.07 * float(i));
+    // Bright light runs out of film softly, not at a hard edge
+    const vec3 over = max(c - 0.7, 0.0);
+    c = mix(c, min(c, 0.7) + 0.3 * (1.0 - exp(-over / 0.3)), max(drawn, step(1.0, max(c.r, max(c.g, c.b)))));
+
+    c = mix(c, base.rgb, base.a);
+    const vec4 shown = vec4(encode(c), 1.0);
+    imageStore(frame, at, shown);
+    imageStore(before, at, shown);
+}

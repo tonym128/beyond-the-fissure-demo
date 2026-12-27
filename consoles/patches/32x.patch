@@ -1,0 +1,1079 @@
+diff --git a/build.sh b/build.sh
+index 6b75d0f..e6690d2 100755
+--- a/build.sh
++++ b/build.sh
+@@ -53,21 +53,16 @@ if [ "$(cat "$STAMP_FILE" 2>/dev/null)" != "$STAMP" ]; then
+   make -C "$HERE/port/mars" clean >/dev/null
+ fi
+ # R2c: START=16002 ./build.sh -> the ROM starts at that game part (16001 = intro, the default)
+-make -C "$HERE/port/mars" -j"${JOBS:-1}" EXTRA_CFLAGS="${START:+-DRAWGL32X_START_PART=$START}"
++make -C "$HERE/port/mars" -j"${JOBS:-1}" EXTRA_CFLAGS="${START:+-DRAWGL32X_START_PART=$START} ${BTF_REPLAY:+-DBTF_REPLAY} ${BTF_PROFILE:+-DBTF_PROFILE}"
+ mkdir -p "$HERE/port/mars/obj" && echo "$STAMP" > "$STAMP_FILE"
+ 
+ echo "==> 68000 (cart/cart_md.s from Kobo via Tyrian, unchanged)"
+-D32="$HERE/../d32xr-v33/src-md"
+-[ -f "$D32/cd/cd.bin" ] || { echo "*** $D32/cd/cd.bin missing - build d32xr-v33 once (make) first"; false; }
+ cd "$HERE/cart"
+-cp "$D32/cd/cd.bin" cd.bin
+ ${TC68}as -m68000 --register-prefix-optional cart_md.s -o cart_md.o
+ ${TC68}as -m68000 --register-prefix-optional net_link.s -o net_link.o
+-${TC68}as -m68000 --register-prefix-optional "$D32/kos.s" -o kos.o
+-${TC68}gcc -m68000 -Os -c -fomit-frame-pointer -fno-builtin-printf "$D32/scd.c" -o scd.o
+-${TC68}gcc -m68000 -Os -c -fomit-frame-pointer -std=gnu99 cd_files.c -o cd_files.o
++${TC68}gcc -m68000 -Os -c -fomit-frame-pointer -std=gnu99 nocd.c -o nocd.o
+ ${TC68}gcc -m68000 -Os -c -fomit-frame-pointer -std=gnu99 mouse.c -o mouse.o
+-${TC68}gcc -T cart.ld -nostdlib -Wl,-Map=cart.map cart_md.o scd.o kos.o cd_files.o mouse.o net_link.o -lc -lgcc -o cart_md.elf
++${TC68}gcc -T cart.ld -nostdlib -Wl,-Map=cart.map cart_md.o nocd.o mouse.o net_link.o -lc -lgcc -o cart_md.elf
+ ${TC68}objcopy -O binary -j .text -j .data cart_md.elf cart_md.bin
+ 
+ echo "==> ROM"
+diff --git a/cart/cart_md.s b/cart/cart_md.s
+index 09fef8c..5c02961 100755
+--- a/cart/cart_md.s
++++ b/cart/cart_md.s
+@@ -347,12 +347,6 @@ read_long:
+         move.l  (a0),d0
+         rts
+ 
+-        .global Sub_Start, Sub_End              | D32XR's Sub-CPU program (src-md/cd/cd.bin)
+-        .align  2
+-Sub_Start:
+-        .incbin "cd.bin"
+-Sub_End:
+-
+         .bss
+         .align  2
+         .global gen_lvl2, vblank_vector
+@@ -361,7 +355,7 @@ cd_ok:          .space  2
+ vblank_vector:  .space  4
+ 
+         .text
+-        .global mystrlen, bump_fm, scd_init_pcm
++        .global mystrlen, bump_fm
+ mystrlen:
+         movea.l 4(sp),a0
+         moveq   #0,d0
+@@ -372,10 +366,3 @@ mystrlen:
+ 11:     rts
+ bump_fm:
+         rts
+-scd_init_pcm:                                   | D32XR scd_pcm.c: initialise the PCM driver -> silent chip
+-        move.l  #0x49,-(sp)                     | wait_do_cmd('I')
+-        jsr     wait_do_cmd
+-        addq.l  #4,sp
+-        jsr     wait_cmd_ack
+-        move.b  #0,0xA1200E                     | acknowledge the result
+-        rts
+diff --git a/cart/nocd.c b/cart/nocd.c
+new file mode 100644
+index 0000000..7c36597
+--- /dev/null
++++ b/cart/nocd.c
+@@ -0,0 +1,6 @@
++/* Beyond the Fissure: a cartridge only. In place of D32XR's Sega CD code: there is never a Sega CD. */
++int InitCD(void) { return 0; }
++void scd_play_cdda_track(int track, int repeat) { (void)track; (void)repeat; }
++void scd_stop_cdda_playback(void) {}
++void tyr_cd_open(void) {}
++void tyr_cd_read(void) {}
+diff --git a/port/graphics_4bpp.cpp b/port/graphics_4bpp.cpp
+index 2f029f6..36e7ed5 100644
+--- a/port/graphics_4bpp.cpp
++++ b/port/graphics_4bpp.cpp
+@@ -21,17 +21,115 @@
+ 
+ enum { PAGE_PITCH = GFX_W / 2, PAGE_SIZE = PAGE_PITCH * GFX_H };
+ 
++/* Beyond the Fissure: only what changed is copied and converted. A row of a page is a base, a number that
++ * stands for one certain content of a whole row, and the blocks of 8 pixels in which the row may differ from it.
++ * Two rows with the same base are alike but for the blocks of both. Bases 1 to 16 are rows of one colour. */
++enum { BLOCKS = GFX_W / 8, FIRST_BASE = 17, LAST_BASE = 65000, WIDE = BLOCKS / 2 };
++struct Row {
++	uint16_t base;
++	uint8_t lo, hi;      // first and last changed block; lo > hi: none
++};
++static const Row kUnknown = { 0, 0, BLOCKS - 1 };
++
++#ifdef RAWGL32X_MARS
++#define HOT __attribute__((section(".sdcode"), noinline)) // in SDRAM: the cartridge is slow
++#else
++#define HOT
++#endif
++#ifdef BTF_PROFILE
++extern "C" { extern volatile uint32_t prof32[12]; uint32_t prof_now(void); }
++struct Prof { int i; uint32_t t; Prof(int n) : i(n), t(prof_now()) {} ~Prof() { prof32[i] += prof_now() - t; } };
++#define PROF(n) Prof prof_(n)
++#else
++#define PROF(n)
++#endif
++
++static uint16_t kInverse[512];   // 0x4000 / n
++static uint32_t kMasks[16];      // of a block: from pixel n on; up to pixel n, both numbered as they lie in memory
++
++static inline void copy_blocks(uint32_t *d, const uint32_t *s, int n) {
++	for (; n >= 4; n -= 4) {
++		const uint32_t a = s[0], b = s[1], c = s[2], e = s[3];
++		d[0] = a; d[1] = b; d[2] = c; d[3] = e;
++		s += 4; d += 4;
++	}
++	while (n-- > 0) *d++ = *s++;
++}
++static inline void fill_blocks(uint32_t *d, uint32_t v, int n) {
++	for (; n >= 4; n -= 4) {
++		d[0] = v; d[1] = v; d[2] = v; d[3] = v;
++		d += 4;
++	}
++	while (n-- > 0) *d++ = v;
++}
++// which blocks of a row that is `to` must be written to make it `from`
++static inline bool changed(const Row &to, const Row &from, int &lo, int &hi) {
++	if (to.base != from.base || to.base == 0) {
++		lo = 0; hi = BLOCKS - 1;
++		return true;
++	}
++	lo = MIN(to.lo, from.lo);
++	hi = MAX(to.hi, from.hi);
++	return lo <= hi;
++}
++// n blocks of 8 pixels, 4 bits each, to a byte each
++static inline void convert_blocks(volatile uint32_t *d, const uint32_t *s, int n) {
++	do {
++		const uint32_t v = *s++;
++#ifdef RAWGL32X_MARS
++		uint32_t a = v >> 16, b = v & 0xFFFF;
++#else
++		uint32_t a = READ_BE_UINT16((const uint8_t *)&v), b = READ_BE_UINT16((const uint8_t *)&v + 2);
++#endif
++		a = (a | (a << 8)) & 0x00FF00FF; a = (a | (a << 4)) & 0x0F0F0F0F;
++		b = (b | (b << 8)) & 0x00FF00FF; b = (b | (b << 4)) & 0x0F0F0F0F;
++#ifndef RAWGL32X_MARS
++		a = READ_BE_UINT32((const uint8_t *)&a); b = READ_BE_UINT32((const uint8_t *)&b);
++#endif
++		d[0] = a; d[1] = b;
++		d += 2;
++	} while (--n > 0);
++}
++
+ struct Graphics4bpp : Graphics {
+ 	enum { MODE_COLOR, MODE_PAGE, MODE_ALPHA };
+ 
+ 	uint8_t *_pages[4];
+ 	uint8_t *_draw;          // page being drawn (_drawPagePtr in GraphicsSoft)
+ 	Color _pal[16];
++	Row _rows[4][GFX_H];
++	Row *_drawRows;
++	Row _shown[2][GFX_H];    // what the two frame buffers hold
++	uint16_t _nextBase;
++
++	// every row a base of its own, and nothing known of the frame buffers
++	void rebase() {
++		_nextBase = FIRST_BASE;
++		for (int i = 0; i < 4; ++i) for (int y = 0; y < GFX_H; ++y) renew(_rows[i][y]);
++		for (int i = 0; i < 2; ++i) for (int y = 0; y < GFX_H; ++y) _shown[i][y] = kUnknown;
++	}
++	void renew(Row &r) {
++		r.base = _nextBase++;
++		r.lo = BLOCKS; r.hi = 0;
++	}
++	void spare(int n) {   // there are n bases left
++		if (_nextBase + n > LAST_BASE) rebase();
++	}
++	static void touch(Row &r, int x1, int x2) {
++		x1 >>= 3; x2 >>= 3;
++		if (x1 < r.lo) r.lo = x1;
++		if (x2 > r.hi) r.hi = x2;
++	}
++	void work(int num) {
++		_draw = page(num);
++		_drawRows = _rows[num];
++	}
+ 
+ 	Graphics4bpp() {
+ 		_fixUpPalette = FIXUP_PALETTE_NONE;
+ 		for (int i = 0; i < 4; ++i) _pages[i] = 0;
+ 		_draw = 0;
++		_drawRows = 0;
+ 		memset(_pal, 0, sizeof(_pal));
+ 	}
+ 	virtual ~Graphics4bpp() {
+@@ -52,6 +150,7 @@ struct Graphics4bpp : Graphics {
+ 		return (x & 1) ? (b & 15) : (b >> 4);
+ 	}
+ 	void pixel(int x, int y, int mode, uint8_t c) {
++		touch(_drawRows[y], x, x);
+ 		uint8_t *row = _draw + y * PAGE_PITCH;
+ 		switch (mode) {
+ 		case MODE_COLOR: put(row, x, c); break;
+@@ -60,71 +159,102 @@ struct Graphics4bpp : Graphics {
+ 		}
+ 	}
+ 
+-	// one horizontal span [x1, x2] (either order), as drawLineN / drawLineP / drawLineT
+-	void span(int16_t xa, int16_t xb, int16_t y, int mode, uint8_t c) {
+-		if (mode == MODE_PAGE && _draw == _pages[0]) {
+-			return;  // GraphicsSoft::drawLineP: nothing to copy onto page 0 itself
+-		}
+-		int x1 = MIN(xa, xb), x2 = MAX(xa, xb);
+-		if (x1 & 1) {
+-			pixel(x1, y, mode, c);
+-			++x1;
+-		}
+-		if (x1 > x2) return;
+-		if (!(x2 & 1)) {
+-			pixel(x2, y, mode, c);
+-			--x2;
+-		}
+-		if (x1 > x2) return;
+-		uint8_t *d = _draw + y * PAGE_PITCH + (x1 >> 1);
+-		const int n = ((x2 - x1) >> 1) + 1;
+-		switch (mode) {
+-		case MODE_COLOR: {
+-				const uint8_t b = (uint8_t)(c * 0x11);
+-				for (int i = 0; i < n; ++i) d[i] = b;
++	static uint32_t calcStep(const Point &p1, const Point &p2, uint16_t &dy) {
++		dy = p2.y - p1.y;
++		const uint16_t delta = (dy <= 1) ? 1 : dy;
++		return ((p2.x - p1.x) * (delta < 512 ? kInverse[delta] : 0x4000 / delta)) << 2;
++	}
++
++	struct Lines {
++		uint32_t left, right, stepLeft, stepRight;   // 16.16
++		uint32_t *row;
++		int toPage0;       // from a row to the same one of page 0, in longs
++		Row *mark;
++		int count;
++		uint32_t colour;
++	};
++	template <int MODE> static inline __attribute__((always_inline)) void mix(uint32_t *d, int toPage0, uint32_t m, uint32_t c) {
++		if (MODE == MODE_ALPHA) { *d |= m & c; return; }
++		const uint32_t t = *d;
++		*d = t ^ ((t ^ (MODE == MODE_PAGE ? d[toPage0] : c)) & m);
++	}
++	// lines whose ends are all in the picture, left <= right: a block of 8 pixels at a time
++	template <int MODE> static inline __attribute__((always_inline)) void lines(const Lines &l) {
++		uint32_t left = l.left, right = l.right;
++		const uint32_t stepLeft = l.stepLeft, stepRight = l.stepRight;
++		const uint32_t c = l.colour;
++		uint32_t *row = l.row;
++		Row *mark = l.mark;
++		const uint32_t *const masks = kMasks;
++		int count = l.count;
++		do {
++			const uint32_t x1 = left >> 16, x2 = right >> 16;
++			left += stepLeft; right += stepRight;
++			const int b1 = x1 >> 3, b2 = x2 >> 3;
++			if (b1 < mark->lo) mark->lo = b1;
++			if (b2 > mark->hi) mark->hi = b2;
++			++mark;
++			const uint32_t m1 = masks[x1 & 7], m2 = masks[8 + (x2 & 7)];
++			uint32_t *d = row + b1;
++			row += BLOCKS;
++			int n = b2 - b1;
++			if (n == 0) {
++				mix<MODE>(d, l.toPage0, m1 & m2, c);
++				continue;
+ 			}
+-			break;
+-		case MODE_ALPHA:
+-			for (int i = 0; i < n; ++i) d[i] |= 0x88;
+-			break;
+-		case MODE_PAGE: {
+-				const uint8_t *s = _pages[0] + y * PAGE_PITCH + (x1 >> 1);
+-				for (int i = 0; i < n; ++i) d[i] = s[i];
++			mix<MODE>(d, l.toPage0, m1, c);
++			mix<MODE>(d + n, l.toPage0, m2, c);
++			++d;
++			if (--n <= 0) continue;
++			if (MODE == MODE_COLOR) {
++				while (n >= 4) { d[0] = c; d[1] = c; d[2] = c; d[3] = c; d += 4; n -= 4; }
++				while (n > 0) { *d++ = c; --n; }
++			} else if (MODE == MODE_ALPHA) {
++				do *d++ |= c; while (--n);
++			} else {
++				copy_blocks(d, d + l.toPage0, n);
+ 			}
+-			break;
+-		}
++		} while (--count);
+ 	}
+-
+-	static uint32_t calcStep(const Point &p1, const Point &p2, uint16_t &dy) {
+-		dy = p2.y - p1.y;
+-		uint16_t delta = (dy <= 1) ? 1 : dy;
+-		return ((p2.x - p1.x) * (0x4000 / delta)) << 2;
++	static HOT void linesColor(const Lines &l) { lines<MODE_COLOR>(l); }
++	static HOT void linesAlpha(const Lines &l) { lines<MODE_ALPHA>(l); }
++	static HOT void linesPage(const Lines &l) { lines<MODE_PAGE>(l); }
++	static inline void drawLines(const Lines &l, int mode) {
++		if (mode == MODE_COLOR) linesColor(l);
++		else if (mode == MODE_ALPHA) linesAlpha(l);
++		else linesPage(l);
+ 	}
+ 
+-	// GraphicsSoft::drawPolygon, unchanged apart from the span call (320x200, no scaling)
+-	void drawPolygon(uint8_t color, const QuadStrip &qs) {
++	// GraphicsSoft::drawPolygon (320x200, no scaling): the same edges
++	HOT void drawPolygon(uint8_t color, const QuadStrip &qs) {
+ 		int i = 0;
+ 		int j = qs.numVertices - 1;
+-		int16_t x2 = qs.vertices[i].x;
+-		int16_t x1 = qs.vertices[j].x;
+-		int16_t hliney = MIN(qs.vertices[i].y, qs.vertices[j].y);
++		int x2 = qs.vertices[i].x;
++		int x1 = qs.vertices[j].x;
++		int y = MIN(qs.vertices[i].y, qs.vertices[j].y);
+ 		++i;
+ 		--j;
+ 		int mode = MODE_COLOR;
+ 		if (color == COL_PAGE) mode = MODE_PAGE;
+ 		else if (color == COL_ALPHA) mode = MODE_ALPHA;
+-		const uint8_t c = color & 15;
+-		uint32_t cpt1 = x1 << 16;
+-		uint32_t cpt2 = x2 << 16;
++		if (mode == MODE_PAGE && _draw == _pages[0]) {
++			return;  // GraphicsSoft::drawLineP: nothing to copy onto page 0 itself
++		}
++		Lines l;
++		l.colour = mode == MODE_ALPHA ? 0x88888888u : (color & 15) * 0x11111111u;
++		l.toPage0 = (_pages[0] - _draw) / 4;
++		uint32_t cpt1 = (uint32_t)x1 << 16;
++		uint32_t cpt2 = (uint32_t)x2 << 16;
+ 		int numVertices = qs.numVertices;
+ 		while (1) {
+ 			numVertices -= 2;
+ 			if (numVertices == 0) {
+ 				return;
+ 			}
+-			uint16_t h;
+-			uint32_t step1 = calcStep(qs.vertices[j + 1], qs.vertices[j], h);
+-			uint32_t step2 = calcStep(qs.vertices[i - 1], qs.vertices[i], h);
++			uint16_t dy;
++			const uint32_t step1 = calcStep(qs.vertices[j + 1], qs.vertices[j], dy);
++			const uint32_t step2 = calcStep(qs.vertices[i - 1], qs.vertices[i], dy);
++			int h = dy;
+ 			++i;
+ 			--j;
+ 			cpt1 = (cpt1 & 0xFFFF0000) | 0x7FFF;
+@@ -132,23 +262,57 @@ struct Graphics4bpp : Graphics {
+ 			if (h == 0) {
+ 				cpt1 += step1;
+ 				cpt2 += step2;
++				continue;
++			}
++			if (y < 0) {   // above the picture
++				const int above = MIN(h, -y);
++				cpt1 += step1 * above;
++				cpt2 += step2 * above;
++				y += above;
++				h -= above;
++				if (h == 0) continue;
++			}
++			const bool last = y + h >= GFX_H;
++			if (last) h = GFX_H - y;
++			l.row = (uint32_t *)(_draw + y * PAGE_PITCH);
++			l.mark = _drawRows + y;
++			y += h;
++			// the ends are straight lines: if the first and the last are in the picture and in order, all are
++			const uint32_t end1 = cpt1 + step1 * (h - 1), end2 = cpt2 + step2 * (h - 1);
++			x1 = (int16_t)(cpt1 >> 16); x2 = (int16_t)(cpt2 >> 16);
++			const int y1 = (int16_t)(end1 >> 16), y2 = (int16_t)(end2 >> 16);
++			if (x1 >= 0 && y1 >= 0 && x2 < GFX_W && y2 < GFX_W && x1 <= x2 && y1 <= y2) {
++				l.left = cpt1; l.right = cpt2;
++				l.stepLeft = step1; l.stepRight = step2;
++				l.count = h;
++				drawLines(l, mode);
++			} else if (x2 >= 0 && y2 >= 0 && x1 < GFX_W && y1 < GFX_W && x2 <= x1 && y2 <= y1 && x1 >= 0 && y1 >= 0 && x2 < GFX_W && y2 < GFX_W) {
++				l.left = cpt2; l.right = cpt1;
++				l.stepLeft = step2; l.stepRight = step1;
++				l.count = h;
++				drawLines(l, mode);
+ 			} else {
+-				while (h--) {
+-					if (hliney >= 0) {
+-						x1 = cpt1 >> 16;
+-						x2 = cpt2 >> 16;
+-						if (x1 < GFX_W && x2 >= 0) {
+-							if (x1 < 0) x1 = 0;
+-							if (x2 >= GFX_W) x2 = GFX_W - 1;
+-							span(x1, x2, hliney, mode, c);
+-						}
++				l.count = 1;
++				uint32_t p1 = cpt1, p2 = cpt2;
++				for (int n = h; n > 0; --n, l.row += BLOCKS, ++l.mark, p1 += step1, p2 += step2) {
++					x1 = (int16_t)(p1 >> 16);
++					x2 = (int16_t)(p2 >> 16);
++					if (x1 >= GFX_W || x2 < 0) continue;
++					if (x1 < 0) x1 = 0;
++					if (x2 >= GFX_W) x2 = GFX_W - 1;
++					if (x1 > x2) { const int t = x1; x1 = x2; x2 = t; }
++					if (mode == MODE_COLOR && x1 == 0 && x2 == GFX_W - 1) {
++						fill_blocks(l.row, l.colour, BLOCKS);
++						l.mark->base = (color & 15) + 1; l.mark->lo = BLOCKS; l.mark->hi = 0;
++						continue;
+ 					}
+-					cpt1 += step1;
+-					cpt2 += step2;
+-					++hliney;
+-					if (hliney >= GFX_H) return;
++					l.left = (uint32_t)x1 << 16; l.right = (uint32_t)x2 << 16;
++					drawLines(l, mode);
+ 				}
+ 			}
++			cpt1 += step1 * h;
++			cpt2 += step2 * h;
++			if (last) return;
+ 		}
+ 	}
+ 
+@@ -166,7 +330,17 @@ struct Graphics4bpp : Graphics {
+ 			}
+ 			memset(_pages[i], 0, PAGE_SIZE);
+ 		}
+-		_draw = _pages[2];  // GraphicsSoft::setSize -> setWorkPagePtr(2)
++		for (int i = 1; i < 512; ++i) kInverse[i] = 0x4000 / i;
++		for (int i = 0; i < 8; ++i) {
++			uint8_t *from = (uint8_t *)&kMasks[i], *to = (uint8_t *)&kMasks[8 + i];
++			for (int x = 0; x < 8; ++x) {
++				const uint8_t m = (x & 1) ? 0x0F : 0xF0;
++				if (x >= i) from[x >> 1] |= m;
++				if (x <= i) to[x >> 1] |= m;
++			}
++		}
++		rebase();
++		work(2);  // GraphicsSoft::setSize -> setWorkPagePtr(2)
+ 	}
+ 	virtual void setFont(const uint8_t *src, int w, int h) {}
+ 	virtual void setPalette(const Color *colors, int count) {
+@@ -176,7 +350,7 @@ struct Graphics4bpp : Graphics {
+ 
+ 	virtual void drawSprite(int buffer, int num, const Point *pt, uint8_t color) {
+ 		if (_is1991 && num < _shapesMaskCount) {
+-			_draw = page(buffer);
++			work(buffer);
+ 			const uint8_t *data = _shapesMaskData + _shapesMaskOffset[num];
+ 			const int w = *data++;
+ 			const int x = pt->x - w / 2;
+@@ -195,6 +369,7 @@ struct Graphics4bpp : Graphics {
+ 							continue;
+ 						}
+ 						if (mask & (1 << (15 - b))) {
++							touch(_drawRows[yy], xx + b, xx + b);
+ 							put(_draw + yy * PAGE_PITCH, xx + b, color & 15);
+ 						}
+ 					}
+@@ -209,6 +384,8 @@ struct Graphics4bpp : Graphics {
+ 			return;
+ 		}
+ 		uint8_t *dst = page(buffer);
++		spare(GFX_H);
++		for (int y = 0; y < GFX_H; ++y) renew(_rows[buffer][y]);
+ 		switch (fmt) {
+ 		case FMT_CLUT:
+ 			for (int i = 0; i < PAGE_SIZE; ++i) {
+@@ -252,7 +429,7 @@ struct Graphics4bpp : Graphics {
+ 	}
+ 
+ 	virtual void drawPoint(int buffer, uint8_t color, const Point *pt) {
+-		_draw = page(buffer);
++		work(buffer);
+ 		if (pt->x < 0 || pt->x >= GFX_W || pt->y < 0 || pt->y >= GFX_H) {
+ 			return;  // GraphicsSoft writes outside the page here; nothing sensible to copy
+ 		}
+@@ -262,16 +439,18 @@ struct Graphics4bpp : Graphics {
+ 		pixel(pt->x, pt->y, mode, color & 15);
+ 	}
+ 	virtual void drawQuadStrip(int buffer, uint8_t color, const QuadStrip *qs) {
+-		_draw = page(buffer);
++		PROF(4);
++		work(buffer);
+ 		drawPolygon(color, *qs);
+ 	}
+ 	virtual void drawStringChar(int buffer, uint8_t color, char c, const Point *pt) {
+-		_draw = page(buffer);
++		work(buffer);
+ 		const int x = pt->x, y = pt->y;
+ 		if ((uint16_t)x <= GFX_W - 8 && (uint16_t)y <= GFX_H - 8) {
+ 			const uint8_t *ft = _font + ((uint8_t)c - 0x20) * 8;
+ 			for (int j = 0; j < 8; ++j) {
+ 				const uint8_t ch = ft[j];
++				touch(_drawRows[y + j], x, x + 7);
+ 				for (int i = 0; i < 8; ++i) {
+ 					if (ch & (1 << (7 - i))) {
+ 						put(_draw + (y + j) * PAGE_PITCH, x + i, color & 15);
+@@ -280,38 +459,78 @@ struct Graphics4bpp : Graphics {
+ 			}
+ 		}
+ 	}
+-	virtual void clearBuffer(int num, uint8_t color) {
+-		memset(page(num), (color & 15) * 0x11, PAGE_SIZE);
++	virtual HOT void clearBuffer(int num, uint8_t color) {
++		PROF(3);
++		uint32_t *d = (uint32_t *)page(num);
++		const uint32_t c = (color & 15) * 0x11111111u;
++		const Row solid = { (uint16_t)((color & 15) + 1), BLOCKS, 0 };
++		Row *r = _rows[num];
++		for (int y = 0; y < GFX_H; ++y, ++r, d += BLOCKS) {
++			int lo, hi;
++			if (changed(*r, solid, lo, hi)) {
++				fill_blocks(d + lo, c, hi - lo + 1);
++				*r = solid;
++			}
++		}
+ 	}
+-	virtual void copyBuffer(int dst, int src, int vscroll) {
+-		if (vscroll == 0) {
+-			memcpy(page(dst), page(src), PAGE_SIZE);
+-		} else if (vscroll >= -199 && vscroll <= 199) {
+-			const int dy = vscroll;
+-			if (dy < 0) {
+-				memcpy(page(dst), page(src) - dy * PAGE_PITCH, (GFX_H + dy) * PAGE_PITCH);
+-			} else {
+-				memcpy(page(dst) + dy * PAGE_PITCH, page(src), (GFX_H - dy) * PAGE_PITCH);
++	virtual HOT void copyBuffer(int dst, int src, int vscroll) {
++		PROF(3);
++		if (dst == src || vscroll < -199 || vscroll > 199) return;
++		spare(GFX_H);
++		const int from = vscroll < 0 ? -vscroll : 0, to = vscroll > 0 ? vscroll : 0;
++		const uint32_t *s = (const uint32_t *)(page(src) + from * PAGE_PITCH);
++		uint32_t *d = (uint32_t *)(page(dst) + to * PAGE_PITCH);
++		Row *a = _rows[src] + from, *b = _rows[dst] + to;
++		for (int n = GFX_H - from - to; n > 0; --n, ++a, ++b, s += BLOCKS, d += BLOCKS) {
++			int lo, hi;
++			if (a->hi >= a->lo + WIDE) {   // much of it is new: from now on that is what it is compared with
++				lo = 0; hi = BLOCKS - 1;
++				renew(*a);
++			} else if (!changed(*b, *a, lo, hi)) {
++				continue;
++			}
++			copy_blocks(d + lo, s + lo, hi - lo + 1);
++			*b = *a;
++		}
++	}
++	// a page into frame buffer `which`, which is at fb
++	HOT void show(volatile uint32_t *fb, int which, int num) {
++		PROF(5);
++		const uint32_t *s = (const uint32_t *)page(num);
++		const Row *a = _rows[num];
++		Row *b = _shown[which];
++		for (int y = 0; y < GFX_H; ++y, ++a, ++b, s += BLOCKS, fb += GFX_W / 4) {
++			int lo, hi;
++			if (changed(*b, *a, lo, hi)) {
++				convert_blocks(fb + lo * 2, s + lo, hi - lo + 1);
++				*b = *a;
+ 			}
+ 		}
+ 	}
+ 	virtual void drawBuffer(int num, SystemStub *stub) {
+ #ifdef RAWGL32X_MARS
+-		static uint16_t cram[256];
++		static uint16_t cram[PLAT_COLOURS];
++		int which;
++		bool lost;
++		volatile uint32_t *fb = plat_picture_begin(&which, &lost);
++		if (!fb) return;     // late: this one is left out
++		if (lost) for (int y = 0; y < GFX_H; ++y) _shown[which][y] = kUnknown;
++		show(fb, which, num);
+ 		for (int i = 0; i < 16; ++i) {  // 32X CRAM: 0BBBBBGGGGGRRRRR
+ 			cram[i] = (uint16_t)(((_pal[i].b >> 3) << 10) | ((_pal[i].g >> 3) << 5) | (_pal[i].r >> 3));
+ 		}
+ 		cram[16] = 0x7FFF;   // R4: border status text (plat_set_status), white
+-		plat_present_4bpp(page(num), cram);
++		plat_picture_end(cram);
+ #else
++		// the same way through two frame buffers as on the 32X, for the comparison
++		static uint32_t fb[2][GFX_W * GFX_H / 4];
++		static int which;
+ 		static uint16_t rgb[GFX_W * GFX_H];
+ 		uint16_t pal[16];
++		which ^= 1;
++		show(fb[which], which, num);
+ 		for (int i = 0; i < 16; ++i) pal[i] = _pal[i].rgb555();
+-		const uint8_t *src = page(num);
+-		for (int i = 0; i < PAGE_SIZE; ++i) {
+-			rgb[2 * i] = pal[src[i] >> 4];
+-			rgb[2 * i + 1] = pal[src[i] & 15];
+-		}
++		for (int i = 0; i < GFX_W * GFX_H; ++i) rgb[i] = pal[((const uint8_t *)fb[which])[i]];
+ 		int w, h;
+ 		float ar[4];
+ 		stub->prepareScreen(w, h, ar);
+@@ -320,17 +539,17 @@ struct Graphics4bpp : Graphics {
+ #endif
+ 	}
+ 	virtual void drawRect(int num, uint8_t color, const Point *pt, int w, int h) {
+-		_draw = page(num);  // only used by the 3DO version; outline, clipped
++		work(num);  // only used by the 3DO version; outline, clipped
+ 		const int x1 = pt->x, y1 = pt->y, x2 = pt->x + w - 1, y2 = pt->y + h - 1;
+ 		for (int x = x1; x <= x2; ++x) {
+ 			if (x < 0 || x >= GFX_W) continue;
+-			if (y1 >= 0 && y1 < GFX_H) put(_draw + y1 * PAGE_PITCH, x, color & 15);
+-			if (y2 >= 0 && y2 < GFX_H) put(_draw + y2 * PAGE_PITCH, x, color & 15);
++			if (y1 >= 0 && y1 < GFX_H) pixel(x, y1, MODE_COLOR, color & 15);
++			if (y2 >= 0 && y2 < GFX_H) pixel(x, y2, MODE_COLOR, color & 15);
+ 		}
+ 		for (int y = y1; y <= y2; ++y) {
+ 			if (y < 0 || y >= GFX_H) continue;
+-			if (x1 >= 0 && x1 < GFX_W) put(_draw + y * PAGE_PITCH, x1, color & 15);
+-			if (x2 >= 0 && x2 < GFX_W) put(_draw + y * PAGE_PITCH, x2, color & 15);
++			if (x1 >= 0 && x1 < GFX_W) pixel(x1, y, MODE_COLOR, color & 15);
++			if (x2 >= 0 && x2 < GFX_W) pixel(x2, y, MODE_COLOR, color & 15);
+ 		}
+ 	}
+ 	virtual void drawBitmapOverlay(const uint8_t *data, int w, int h, int fmt, SystemStub *stub) {}
+diff --git a/port/main_32x.cpp b/port/main_32x.cpp
+index 697209c..a6cda60 100644
+--- a/port/main_32x.cpp
++++ b/port/main_32x.cpp
+@@ -18,16 +18,17 @@ const bool *rawgl32x_haspw;      // the data has the password screen (R4b notice
+ 
+ // R4: credits at power-on, 5 s or until START / A / B / C
+ static const char *const kCredits[] = {
+-	"ANOTHER WORLD 32X",
++	"BEYOND THE FISSURE",
+ 	"",
+-	"ANOTHER WORLD: ERIC CHAHI",
++	"BY TONY MAMACOS",
++	"AFTER ANOTHER WORLD BY ERIC CHAHI",
+ 	"RAWGL ENGINE: GREGORY MONTOIR",
+ 	"D32XR 32X CODE: VICTOR LUCHITS",
+ 	"CD AND 32X FRAMEWORK: CHILLY WILLY",
+ 	"SEGA 32X PORT: MICRONUT99",
+ 	"",
+ 	"PAD: A/B RUN KICK SHOOT  C/UP JUMP",
+-	"START PAUSE  MODE OR A+B+C PASSWORD",
++	"START PAUSE",
+ 	"",
+ 	"PRESS START",
+ };
+diff --git a/port/mars/Makefile b/port/mars/Makefile
+index 41f3508..1aa86ee 100644
+--- a/port/mars/Makefile
++++ b/port/mars/Makefile
+@@ -29,7 +29,7 @@ PORT_C   := aw_mixer.c plat_mars.c
+ DEFS   = -DRAWGL32X -DRAWGL32X_MARS -DBYPASS_PROTECTION -DNDEBUG -D__32X__ -DMARS -DT32X_NO_PACING \
+          $(if $(BUILD_ID),-DT32X_BUILD_ID='"$(BUILD_ID)"')
+ COMMON = -m2 -mb -O2 -ffunction-sections -fdata-sections -fno-strict-aliasing -Wall \
+-         -Wno-unused-function -I$(PORT) $(DEFS) $(EXTRA_CFLAGS) -MMD -MP
++         -Wno-unused-function -I$(PORT) -Icxx $(DEFS) $(EXTRA_CFLAGS) -MMD -MP
+ CFLAGS   = $(COMMON) -std=gnu11 -Wno-missing-braces
+ CXXFLAGS = $(COMMON) -fno-exceptions -fno-rtti -fno-threadsafe-statics -fno-use-cxa-atexit \
+            -fno-asynchronous-unwind-tables -Wno-unused-variable
+diff --git a/port/mars/cxx/cassert b/port/mars/cxx/cassert
+new file mode 100644
+index 0000000..29797fd
+--- /dev/null
++++ b/port/mars/cxx/cassert
+@@ -0,0 +1,2 @@
++// our compiler comes without the C++ library; the engine needs only C's part of it
++#include <assert.h>
+diff --git a/port/mars/cxx/cstdarg b/port/mars/cxx/cstdarg
+new file mode 100644
+index 0000000..fd7bccc
+--- /dev/null
++++ b/port/mars/cxx/cstdarg
+@@ -0,0 +1,2 @@
++// our compiler comes without the C++ library; the engine needs only C's part of it
++#include <stdarg.h>
+diff --git a/port/mars/cxx/cstdio b/port/mars/cxx/cstdio
+new file mode 100644
+index 0000000..b9ffc8d
+--- /dev/null
++++ b/port/mars/cxx/cstdio
+@@ -0,0 +1,2 @@
++// our compiler comes without the C++ library; the engine needs only C's part of it
++#include <stdio.h>
+diff --git a/port/mars/cxx/cstdlib b/port/mars/cxx/cstdlib
+new file mode 100644
+index 0000000..35db576
+--- /dev/null
++++ b/port/mars/cxx/cstdlib
+@@ -0,0 +1,2 @@
++// our compiler comes without the C++ library; the engine needs only C's part of it
++#include <stdlib.h>
+diff --git a/port/mars/cxx/cstring b/port/mars/cxx/cstring
+new file mode 100644
+index 0000000..6313008
+--- /dev/null
++++ b/port/mars/cxx/cstring
+@@ -0,0 +1,2 @@
++// our compiler comes without the C++ library; the engine needs only C's part of it
++#include <string.h>
+diff --git a/port/mars/cxx/ctime b/port/mars/cxx/ctime
+new file mode 100644
+index 0000000..1cf0aaf
+--- /dev/null
++++ b/port/mars/cxx/ctime
+@@ -0,0 +1,2 @@
++// our compiler comes without the C++ library; the engine needs only C's part of it
++#include <time.h>
+diff --git a/port/plat.h b/port/plat.h
+index 742745e..9a4f1fa 100644
+--- a/port/plat.h
++++ b/port/plat.h
+@@ -96,7 +96,14 @@ void plat_sound_command(const MixCmd *c);
+ 
+ /* RAWGL32X: show a 320x200 page at 4 bits per pixel (byte = two pixels, high nibble left)
+  * with a palette in 32X CRAM format (entries 0..15 used). Waits for V-blank and flips. */
+-void plat_present_4bpp(const uint8_t *page, const uint16_t *palette555);
++/* Beyond the Fissure: a picture is written into the buffer that is not shown and turns up at the next V-blank,
++ * while the game goes on. begin: where its 320x200 bytes go, NULL if the game is late and this one is better left
++ * out; *which of the two buffers it is; *lost if what was in it is gone. */
++#define PLAT_COLOURS 17
++volatile uint32_t *plat_picture_begin(int *which, bool *lost);
++void plat_picture_end(const uint16_t *palette555);
++/* the game's clock at a picture that should come `ms` after the last: waits, or notes that it is late */
++void plat_picture_due(uint32_t *last, uint32_t ms, void (*wait)(uint32_t ms));
+ 
+ /* RAWGL32X R4: one line of text in the bottom border (below the 200 game lines), drawn
+  * with every following present in CRAM colour 16; NULL = border empty. The text is kept
+diff --git a/port/plat_mars.c b/port/plat_mars.c
+index 005fbdc..785eda3 100644
+--- a/port/plat_mars.c
++++ b/port/plat_mars.c
+@@ -92,7 +92,32 @@ volatile unsigned mars_pwdt_ovf_count = 0;
+ volatile unsigned mars_swdt_ovf_count = 0;
+ static volatile uint32_t vblank_count = 0;
+ 
+-void pri_vbi_handler(void) { vblank_count++; }
++/* Beyond the Fissure: a picture that is ready is shown here, with its colours, so nobody waits for the V-blank */
++static volatile uint16_t flip_ready;
++static uint16_t next_colours[PLAT_COLOURS];
++static uint8_t lost_buffers = 3;       /* what the text screens have drawn over */
++
++void pri_vbi_handler(void)
++{
++	vblank_count++;
++	if (!flip_ready || (VDP_FBCTL & FBCTL_PEN) == 0)
++		return;
++	VDP_FBCTL = (VDP_FBCTL & FBCTL_FS) ^ FBCTL_FS;
++	for (int i = 0; i < PLAT_COLOURS; ++i)
++		VDP_CRAM[i] = next_colours[i];
++	flip_ready = 0;
++}
++
++#ifdef BTF_PROFILE
++/* 2 ticks, 3 copy, 4 fill, 5 convert, 6 wait for the flip, 7 sleep, 8 pictures; times in 4096ths of Pphi */
++volatile uint32_t prof32[12] __attribute__((section(".data"))) = { 0x5AFE32C5, 0x1BADB002 };
++uint32_t prof_now(void)
++{
++	uint32_t o, c;
++	do { o = mars_pwdt_ovf_count; c = SH2_WTCNT_R; } while (o != mars_pwdt_ovf_count);
++	return o * 256 + c;
++}
++#endif
+ void pri_cmd_handler(void) { MARS_CMD_CLR = 0; }
+ void sec_cmd_handler(void) { MARS_CMD_CLR = 0; }
+ void sec_dma1_handler(void) { }
+@@ -917,23 +942,55 @@ void plat_present(const uint8_t *pixels, int pitch, const uint16_t *palette555)
+ /* RAWGL32X: a 4-bit page (32,000 bytes, two pixels per byte, high nibble left) into the
+  * back buffer's picture area. Each byte becomes two frame buffer bytes through a 256-entry
+  * table in SDRAM; two source bytes make one 32-bit frame buffer write (16,000 writes). */
+-void plat_present_4bpp(const uint8_t *page, const uint16_t *palette555)
+-{
+-	static uint16_t expand[256];
+-	if (expand[0x11] == 0)
+-		for (int b = 0; b < 256; ++b)
+-			expand[b] = (uint16_t)(((b >> 4) << 8) | (b & 15));
++static bool picture_late;
++static uint32_t last_picture;
+ 
++volatile uint32_t *plat_picture_begin(int *which, bool *lost)
++{
++	static const char *table_status[2];
+ 	stack_guard_check();
+-	write_game_line_table();
+-	volatile uint32_t *dst = FB32 + (FB_PIX_WORD * 2) / 4;
+-	const uint16_t *src = (const uint16_t *)page;  /* page is 4-byte aligned (malloc) */
+-	for (int i = 0; i < PLAT_SCREEN_W * PLAT_GAME_H / 4; ++i)
++	if (picture_late && plat_ticks_ms() - last_picture < 100)
++		return NULL;
++#ifdef BTF_PROFILE
++	const uint32_t t = prof_now();
++#endif
++	while (flip_ready) { }
++#ifdef BTF_PROFILE
++	prof32[6] += prof_now() - t;
++	prof32[8]++;
++#endif
++	last_picture = plat_ticks_ms();
++	const int b = VDP_FBCTL & FBCTL_FS;
++	*which = b;
++	*lost = (lost_buffers >> b) & 1;
++	if (*lost)
++		clear_back_buffer();
++	if (*lost || status_text || table_status[b])
++		write_game_line_table();
++	table_status[b] = status_text;
++	lost_buffers &= ~(1 << b);
++	return FB32 + (FB_PIX_WORD * 2) / 4;
++}
++
++void plat_picture_end(const uint16_t *palette555)
++{
++	for (int i = 0; i < PLAT_COLOURS; ++i)
++		next_colours[i] = palette555[i];
++	flip_ready = 1;
++}
++
++void plat_picture_due(uint32_t *last, uint32_t ms, void (*wait)(uint32_t ms))
++{
++	const uint32_t due = *last + ms;
++	int32_t late = (int32_t)(plat_ticks_ms() - due);
++	if (late < 0)
+ 	{
+-		const uint16_t two = src[i];
+-		dst[i] = ((uint32_t)expand[two >> 8] << 16) | expand[two & 0xFF];
++		wait(-late);
++		late = 0;
+ 	}
+-	present_finish(dst + PLAT_SCREEN_W * PLAT_GAME_H / 4, palette555);
++	/* a little late is made good by the next pictures; a pause to load is not */
++	*last = late > 200 ? due + late : due;
++	picture_late = late > 20 && late <= 200;
+ }
+ 
+ uint8_t *plat_fb_area(int area)
+@@ -991,6 +1048,8 @@ void plat_log(const char *msg)
+ /* Text screen in the back buffer: 224 lines, 3x5 glyphs drawn 2x (8x12 cells). */
+ static void text_screen(uint16_t bg, uint16_t fg, const char *const *lines, int count)
+ {
++	flip_ready = 0;
++	lost_buffers = 3;
+ 	for (int y = 0; y < 256; ++y)
+ 		FB16[y] = (uint16_t)(FB_PIX_WORD + (y < PLAT_SCREEN_H ? y : 0) * FB_LINE_WORDS);
+ 
+@@ -1093,7 +1152,7 @@ void plat_text_pause(const char *const *lines, int count, uint32_t ms)
+ void plat_fatal(const char *msg)
+ {
+ 	set_sr(0xF0);
+-	const char *lines[] = { "ANOTHER WORLD 32X - FATAL ERROR", "", msg, "", "LAST LOG:", last_log, "", heap_line() };
++	const char *lines[] = { "BEYOND THE FISSURE - FATAL ERROR", "", msg, "", "LAST LOG:", last_log, "", heap_line() };
+ 	text_screen(0x0010 /* dark red */, 0x7FFF, lines, 8);
+ 	for (;;) { }
+ }
+@@ -1106,7 +1165,7 @@ void plat_exception(uint32_t kind, uint32_t pc)
+ 	static char pc_line[24] = "PC = ";
+ 	set_sr(0xF0);
+ 	hex32(pc_line + 5, pc);
+-	const char *lines[] = { "ANOTHER WORLD 32X - SH2 EXCEPTION", "", kinds[kind < 6 ? kind : 0], pc_line,
++	const char *lines[] = { "BEYOND THE FISSURE - SH2 EXCEPTION", "", kinds[kind < 6 ? kind : 0], pc_line,
+ 	                        "(LOOK THE PC UP IN PORT/MARS/RAWGL.MAP)", "", "LAST LOG:", last_log, "", heap_line() };
+ 	text_screen(0x0010, 0x7FFF, lines, 10);
+ 	for (;;) { }
+@@ -1115,7 +1174,7 @@ void plat_exception(uint32_t kind, uint32_t pc)
+ void plat_exit(int code)
+ {
+ 	set_sr(0xF0);
+-	const char *lines[] = { "ANOTHER WORLD 32X", "", code == 0 ? "THE GAME HAS ENDED." : "THE GAME STOPPED WITH AN ERROR.",
++	const char *lines[] = { "BEYOND THE FISSURE", "", code == 0 ? "THE GAME HAS ENDED." : "THE GAME STOPPED WITH AN ERROR.",
+ 	                        "", "LAST LOG:", last_log };
+ 	text_screen(0x2800 /* dark blue */, 0x7FFF, lines, 6);
+ 	for (;;) { }
+diff --git a/port/systemstub_32x.cpp b/port/systemstub_32x.cpp
+index f4af047..57727f1 100644
+--- a/port/systemstub_32x.cpp
++++ b/port/systemstub_32x.cpp
+@@ -13,6 +13,19 @@ extern "C" void rawgl32x_audio_poll(void);   // mixer_32x.cpp: music delay chang
+ extern const uint16_t *rawgl32x_part;        // main_32x.cpp: the game part being played
+ extern const bool *rawgl32x_haspw;           // main_32x.cpp: the data has the password screen
+ 
++#if defined(BTF_REPLAY) // the recorded run, a step for each of the game's ticks
++#include "replay_keys.h"
++static unsigned replayKeys() {
++	static unsigned long run, used;
++	while (run < kReplayRuns && used == kReplay[run].count) { ++run; used = 0; }
++	return run < kReplayRuns ? (++used, kReplay[run].keys) : 0;
++}
++#endif
++
++#ifdef BTF_PROFILE
++extern "C" { extern volatile uint32_t prof32[12]; uint32_t prof_now(void); }
++#endif
++
+ struct SystemStub_32X : SystemStub {
+ 	PadMapper _map;
+ 
+@@ -27,11 +40,23 @@ struct SystemStub_32X : SystemStub {
+ 	virtual void setScreenPixels555(const uint16_t *data, int w, int h) {}
+ 	virtual void processEvents() {
+ 		rawgl32x_audio_poll();
++#if defined(BTF_REPLAY)
++		const unsigned k = replayKeys();
++#ifdef BTF_PROFILE
++		prof32[2]++;
++#endif
++		_pi.dirMask = (k & 1 ? PlayerInput::DIR_RIGHT : 0) | (k & 2 ? PlayerInput::DIR_LEFT : 0) | (k & 4 ? PlayerInput::DIR_DOWN : 0) | (k & 8 ? PlayerInput::DIR_UP : 0);
++		_pi.action = (k & 16) != 0;
++		return;
++#endif
+ 		const bool pw = rawgl32x_part && *rawgl32x_part == 16008;
+ 		_map.apply(plat_read_pad(), _pi, pw);
+ 		plat_set_status(_map.helpLine(pw, rawgl32x_haspw && *rawgl32x_haspw));
+ 	}
+ 	virtual void sleep(uint32_t duration) {
++#ifdef BTF_PROFILE
++		struct P { uint32_t t; P() : t(prof_now()) {} ~P() { prof32[7] += prof_now() - t; } } p;
++#endif
+ 		const uint32_t start = plat_ticks_ms();
+ 		rawgl32x_audio_poll();
+ 		while (plat_ticks_ms() - start < duration) {
+diff --git a/rawgl-master/resource.cpp b/rawgl-master/resource.cpp
+index f62bd6f..e84b15c 100644
+--- a/rawgl-master/resource.cpp
++++ b/rawgl-master/resource.cpp
+@@ -749,6 +749,12 @@ void Resource::setupPart(int ptrId) {
+ 			if (ivd2 != 0) {
+ 				_segVideo2 = _memList[ivd2].bufPtr;
+ 			}
++#ifdef RAWGL32X
++			// elsewhere it goes on pointing at the bottom of memory, where the palettes now are
++			else if (_memList[ipal].unpackedSize > 2048) {
++				_segVideo2 = _segVideoPal;
++			}
++#endif
+ 			_currentPart = ptrId;
+ 		}
+ 		_scriptBakPtr = _scriptCurPtr;
+diff --git a/rawgl-master/script.cpp b/rawgl-master/script.cpp
+index 036c161..d5a670f 100644
+--- a/rawgl-master/script.cpp
++++ b/rawgl-master/script.cpp
+@@ -13,6 +13,9 @@
+ #include "sfxplayer.h"
+ #include "systemstub.h"
+ #include "util.h"
++#ifdef RAWGL32X_MARS
++#include "../port/plat.h"
++#endif
+ 
+ 
+ Script::Script(Mixer *mix, Resource *res, SfxPlayer *ply, Video *vid)
+@@ -277,6 +280,13 @@ void Script::op_updateDisplay() {
+ #endif
+ 
+ 	const int frameHz = _is3DO ? 60 : 50;
++#ifdef RAWGL32X_MARS
++	// by the clock, so that a slow picture is made good by the next ones
++	static SystemStub *stub;
++	stub = _stub;
++	struct Wait { static void ms(uint32_t n) { stub->sleep(n); } };
++	plat_picture_due(&_timeStamp, _scriptVars[VAR_PAUSE_SLICES] * 1000 / frameHz, Wait::ms);
++#else
+ 	if (!_fastMode && _scriptVars[VAR_PAUSE_SLICES] != 0) {
+ 		const int delay = _stub->getTimeStamp() - _timeStamp;
+ 		const int pause = _scriptVars[VAR_PAUSE_SLICES] * 1000 / frameHz - delay;
+@@ -285,6 +295,7 @@ void Script::op_updateDisplay() {
+ 		}
+ 	}
+ 	_timeStamp = _stub->getTimeStamp();
++#endif
+ 	if (_is3DO) {
+ 		_scriptVars[0xF7] = (_timeStamp - _startTime) * frameHz / 1000;
+ 	} else {
+diff --git a/rawgl-master/video.cpp b/rawgl-master/video.cpp
+index d0f5f9d..c97d1fc 100644
+--- a/rawgl-master/video.cpp
++++ b/rawgl-master/video.cpp
+@@ -211,11 +211,22 @@ void Video::drawShape3DO(int color, int zoom, const Point *pt) {
+ 	}
+ }
+ 
+-void Video::fillPolygon(uint16_t color, uint16_t zoom, const Point *pt) {
++#ifdef RAWGL32X_MARS
++#define HOT __attribute__((section(".sdcode"), noinline)) // in SDRAM: the cartridge is slow
++#else
++#define HOT
++#endif
++// n * zoom / 64, for what is never negative
++static inline int zoomed(uint32_t n, uint32_t zoom) {
++	return (n * zoom) >> 6;
++}
++
++HOT void Video::fillPolygon(uint16_t color, uint16_t zoom, const Point *pt) {
+ 	const uint8_t *p = _pData.pc;
+ 
+-	uint16_t bbw = (*p++) * zoom / 64;
+-	uint16_t bbh = (*p++) * zoom / 64;
++	uint16_t bbw = zoomed(p[0], zoom);
++	uint16_t bbh = zoomed(p[1], zoom);
++	p += 2;
+ 	
+ 	int16_t x1 = pt->x - bbw / 2;
+ 	int16_t x2 = pt->x + bbw / 2;
+@@ -225,7 +236,7 @@ void Video::fillPolygon(uint16_t color, uint16_t zoom, const Point *pt) {
+ 	if (x1 > 319 || x2 < 0 || y1 > 199 || y2 < 0)
+ 		return;
+ 
+-	QuadStrip qs;
++	static QuadStrip qs;	// making one clears all its points
+ 	qs.numVertices = *p++;
+ 	if ((qs.numVertices & 1) != 0) {
+ 		warning("Unexpected number of vertices %d", qs.numVertices);
+@@ -233,10 +244,18 @@ void Video::fillPolygon(uint16_t color, uint16_t zoom, const Point *pt) {
+ 	}
+ 	assert(qs.numVertices < QuadStrip::MAX_VERTICES);
+ 
+-	for (int i = 0; i < qs.numVertices; ++i) {
+-		Point *v = &qs.vertices[i];
+-		v->x = x1 + (*p++) * zoom / 64;
+-		v->y = y1 + (*p++) * zoom / 64;
++	Point *v = qs.vertices;
++	int n = qs.numVertices;
++	if (zoom == 64) {
++		for (; n > 0; --n, ++v, p += 2) {
++			v->x = x1 + p[0];
++			v->y = y1 + p[1];
++		}
++	} else {
++		for (; n > 0; --n, ++v, p += 2) {
++			v->x = x1 + zoomed(p[0], zoom);
++			v->y = y1 + zoomed(p[1], zoom);
++		}
+ 	}
+ 
+ 	if (qs.numVertices == 4 && bbw == 0 && bbh <= 1) {
+@@ -246,17 +265,17 @@ void Video::fillPolygon(uint16_t color, uint16_t zoom, const Point *pt) {
+ 	}
+ }
+ 
+-void Video::drawShapeParts(uint16_t zoom, const Point *pgc) {
++HOT void Video::drawShapeParts(uint16_t zoom, const Point *pgc) {
+ 	Point pt;
+-	pt.x = pgc->x - _pData.fetchByte() * zoom / 64;
+-	pt.y = pgc->y - _pData.fetchByte() * zoom / 64;
++	pt.x = pgc->x - zoomed(_pData.fetchByte(), zoom);
++	pt.y = pgc->y - zoomed(_pData.fetchByte(), zoom);
+ 	int16_t n = _pData.fetchByte();
+ 	debug(DBG_VIDEO, "Video::drawShapeParts n=%d", n);
+ 	for ( ; n >= 0; --n) {
+ 		uint16_t offset = _pData.fetchWord();
+ 		Point po(pt);
+-		po.x += _pData.fetchByte() * zoom / 64;
+-		po.y += _pData.fetchByte() * zoom / 64;
++		po.x += zoomed(_pData.fetchByte(), zoom);
++		po.y += zoomed(_pData.fetchByte(), zoom);
+ 		uint16_t color = 0xFF;
+ 		if (offset & 0x8000) {
+ 			color = _pData.fetchByte();
+diff --git a/tools/make_cart.py b/tools/make_cart.py
+index 1d4d810..699e26f 100644
+--- a/tools/make_cart.py
++++ b/tools/make_cart.py
+@@ -55,7 +55,7 @@ def main():
+     if len(sys.argv) not in (7, 8):
+         sys.exit(__doc__)
+     boot_path, elf_path, sh2_path, md_path, romfs_path, out = sys.argv[1:7]
+-    title = "ANOTHER WORLD 32X" + ((" " + sys.argv[7]) if len(sys.argv) == 8 else "")
++    title = "BEYOND THE FISSURE" + ((" " + sys.argv[7]) if len(sys.argv) == 8 else "")
+ 
+     boot = bytearray(open(boot_path, "rb").read())
+     assert len(boot) == 0x800 and boot[0x100:0x108] == b"SEGA 32X", "bad mars_boot.bin"
+@@ -100,7 +100,7 @@ def main():
+     put_str(0x150, title, 48)                                # overseas title
+     rom[0x1A0:0x1A8] = struct.pack(">II", 0, ROM_SIZE - 1)   # ROM start / end
+     rom[0x1B0:0x1BC] = b" " * 12                             # no cartridge SRAM
+-    put_str(0x3C0, "ANOTHER WORLD32X", 16)                   # 32X header: module name
++    put_str(0x3C0, "BEYOND THE FISSU", 16)                   # 32X header: module name
+     rom[0x3D0:0x3F0] = struct.pack(">8I", 0, SH2_OFF, 0, size, ment, sent, mvbr, svbr)
+ 
+     rom[0x800:0x800 + len(md)] = md

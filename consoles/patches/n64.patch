@@ -1,0 +1,63 @@
+diff --git a/src/Makefile b/src/Makefile
+index 470d532..f3a778e 100755
+--- a/src/Makefile
++++ b/src/Makefile
+@@ -9,12 +9,16 @@ include $(N64_INST)/include/n64.mk
+ 
+ CXXFLAGS += -DN64_PCDOS -DBYPASS_PROTECTION -O2 -Wall -Wno-unknown-pragmas -Wundef -Wwrite-strings -Wnon-virtual-dtor -Wno-multichar -fno-use-cxa-atexit -Wno-error=format-truncation
+ 
++ifneq ($(BTF_REPLAY),)
++CXXFLAGS += -DBTF_REPLAY
++endif
++
+ SRCS = bank.cpp file.cpp engine.cpp mixer.cpp resource.cpp parts.cpp vm.cpp \
+        serializer.cpp sfxplayer.cpp staticres.cpp util.cpp video.cpp main.cpp sysImplementation.cpp
+ 
+ OBJS = $(addprefix $(BUILD_DIR)/, $(SRCS:.cpp=.o))
+ 
+-another_world_demo.z64: N64_ROM_TITLE = "Another World"
++another_world_demo.z64: N64_ROM_TITLE = "Beyond the Fissure"
+ another_world_demo.z64: N64_ROM_SAVETYPE = none
+ another_world_demo.z64: N64_ROM_REGIONFREE = true
+ another_world_demo.z64: $(BUILD_DIR)/another_world_demo.dfs
+diff --git a/src/sysImplementation.cpp b/src/sysImplementation.cpp
+index af3554f..c71637b 100755
+--- a/src/sysImplementation.cpp
++++ b/src/sysImplementation.cpp
+@@ -28,6 +28,15 @@
+ 
+ Mixer* System::mxr = 0;
+ 
++#if defined(BTF_REPLAY) // the recorded run, a step for each of the game's ticks
++#include "replay_keys.h"
++static unsigned replayKeys() {
++	static unsigned long run, used;
++	while (run < kReplayRuns && used == kReplay[run].count) { ++run; used = 0; }
++	return run < kReplayRuns ? (++used, kReplay[run].keys) : 0;
++}
++#endif
++
+ static uint16_t __attribute__((aligned(8))) bigpal[256];
+ static uint32_t __attribute__((aligned(8))) twocolorpal[256];
+ 
+@@ -147,6 +156,12 @@ void N64Stub::copyRect(uint16_t x, uint16_t y, uint16_t width, uint16_t height,
+ }
+ 
+ void N64Stub::processEvents() {
++#if defined(BTF_REPLAY)
++	const unsigned k = replayKeys();
++	input.dirMask = (k & 1 ? PlayerInput::DIR_RIGHT : 0) | (k & 2 ? PlayerInput::DIR_LEFT : 0) | (k & 4 ? PlayerInput::DIR_DOWN : 0) | (k & 8 ? PlayerInput::DIR_UP : 0);
++	input.button = (k & 16) != 0;
++	return;
++#endif
+ 	joypad_poll();
+ 
+ 	joypad_buttons_t held = {0};
+@@ -219,6 +234,7 @@ void N64Stub::startAudio(void *param) {
+ 	System::mxr = (Mixer*)param;
+ 	audio_init(SOUND_SAMPLE_RATE, 4);
+ 	audio_set_buffer_callback(the_audio_callback);
++	audio_write_silence(); // libdragon asks for more only when a buffer has been played: without a first one there is no sound at all
+ }
+ 
+ void N64Stub::stopAudio() {

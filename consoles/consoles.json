@@ -1,0 +1,1047 @@
+{
+ "n64": {
+  "title": "Nintendo 64",
+  "kind": "n64",
+  "engine": "git@github.com:tonym128/another_64.git",
+  "commit": "3cb2f89a2ebad2271c88278551c6b001b7552521",
+  "port": "another_64 (libdragon)",
+  "product": "another_world_demo.z64",
+  "replay": "src/another_world_demo.z64",
+  "buttons": {
+   "action": "b",
+   "up": "up",
+   "down": "down",
+   "left": "left",
+   "right": "right"
+  },
+  "emulators": {
+   "ParaLLEl N64": {
+    "core": "parallel_n64",
+    "box": [
+     0,
+     0.0833,
+     1,
+     0.8333
+    ],
+    "options": {
+     "parallel-n64-gfxplugin": "angrylion"
+    }
+   }
+  },
+  "notes": "Also started in gopher64, with sound (tried by hand, not part of the checks). Building needs the N64 toolchain of nawt64r (N64_INST), which is not pinned: the same bytes are only certain on this computer."
+ },
+ "ds": {
+  "title": "Nintendo DS",
+  "kind": "ds",
+  "engine": "https://github.com/wavemotion-dave/AnotherWorld-DS",
+  "commit": "38bfee997c78b01ea5eff9c2c6732f4c17ccaa56",
+  "port": "AnotherWorld-DS",
+  "toolchain": "devkitpro/devkitarm@sha256:a998edf6b06416b5c053edbcd879abfa22b1b88e9cd3f267f5c4ee9fec71a93a",
+  "product": "btf.nds",
+  "drop": [
+   "arm9/gfx",
+   "arm9/data",
+   "images",
+   "logo.bmp",
+   "AnotherWorld-DS.nds"
+  ],
+  "replay": "btf.nds",
+  "buttons": {
+   "action": "a",
+   "up": "up",
+   "down": "down",
+   "left": "left",
+   "right": "right"
+  },
+  "emulators": {
+   "DeSmuME": {
+    "core": "desmume",
+    "box": [
+     0,
+     0,
+     1,
+     0.5
+    ],
+    "good": 10
+   }
+  },
+  "notes": "Its screen is 256 pixels wide, so the port leaves out every fifth column and thin lines differ from the PC's: a picture may be 10% off here, 6% elsewhere. melonDS DS is not checked yet."
+ },
+ "ps1": {
+  "title": "PlayStation",
+  "kind": "ps1",
+  "engine": "https://github.com/fgsfdsfgs/rawpsx",
+  "commit": "3dd4ba9e76054b76cc565d99e5163981b7ed0142",
+  "port": "rawpsx (PSn00bSDK)",
+  "product": "btf.bin",
+  "sdk": {
+   "https://github.com/Lameguy64/PSn00bSDK/releases/download/v0.24/PSn00bSDK-0.24-Linux.zip": "5ada7c9478d795b22bde96ee23d6869290c14a740bcde3d57c01c342a26ded35",
+   "https://github.com/Lameguy64/PSn00bSDK/releases/download/v0.24/gcc-mipsel-none-elf-12.3.0-linux.zip": "228f031a25cf2687d8845fd1421f625bafc211fa27da428e458e80d030a726f8"
+  },
+  "drop": [
+   "src/menu.c",
+   "src/menu.h",
+   "src/spu.s",
+   "scripts",
+   "Makefile",
+   "psn00bsdk-setup.mk"
+  ],
+  "replay": "out/btf.cue",
+  "buttons": {
+   "action": "b",
+   "up": "up",
+   "down": "down",
+   "left": "left",
+   "right": "right"
+  },
+  "emulators": {
+   "PCSX-ReARMed": {
+    "core": "pcsx_rearmed",
+    "box": [
+     0,
+     0.0833,
+     1,
+     0.8333
+    ],
+    "start": 700,
+    "arrive": 2400
+   },
+   "SwanStation": {
+    "core": "swanstation",
+    "box": [
+     0,
+     0,
+     1,
+     0.9091
+    ],
+    "start": 1200,
+    "arrive": 2400
+   }
+  }
+ },
+ "32x": {
+  "title": "Sega 32X",
+  "kind": "32x",
+  "engine": "https://github.com/MicroNut99/AnotherWorld32X",
+  "commit": "1aabcebf8a1050b641575ad6f341b91e1b05c681",
+  "port": "AnotherWorld32X (rawgl)",
+  "product": "ANOTHERWORLD32X.32x",
+  "replay": "ANOTHERWORLD32X.32x",
+  "drop": [
+   "cart/cd_files.c"
+  ],
+  "buttons": {
+   "action": "b",
+   "up": "up",
+   "down": "down",
+   "left": "left",
+   "right": "right"
+  },
+  "emulators": {
+   "PicoDrive": {
+    "core": "picodrive",
+    "box": [
+     0,
+     0.0536,
+     1,
+     0.8929
+    ],
+    "start": 700,
+    "arrive": 1500
+   }
+  },
+  "notes": "A 32X cartridge: it needs a Mega Drive with the 32X. Only what changed is copied and shown, shapes are filled 8 pixels at a time, and a late picture is made good by the next ones."
+ },
+ "megadrive": {
+  "title": "Mega Drive",
+  "kind": "megadrive",
+  "engine": "https://github.com/Stephane-D/SGDK",
+  "commit": "9a78a44143a867cd8c5053b95cd061a21f0b73c2",
+  "port": "our own (consoles/megadrive), on SGDK",
+  "product": "game.md",
+  "replay": "game.md",
+  "buttons": {
+   "action": "b",
+   "up": "up",
+   "down": "down",
+   "left": "left",
+   "right": "right"
+  },
+  "emulators": {
+   "PicoDrive": {
+    "core": "picodrive",
+    "box": [
+     0.09375,
+     0.142857,
+     0.8125,
+     0.714286
+    ],
+    "slack": 1.15,
+    "good": 10,
+    "aside": 25
+   },
+   "Genesis Plus GX": {
+    "core": "genesis_plus_gx",
+    "box": [
+     0.09375,
+     0.142857,
+     0.8125,
+     0.714286
+    ],
+    "slack": 1.15,
+    "good": 10,
+    "aside": 25
+   }
+  },
+  "notes": "The picture is 208x160, in the console's own 512 colours. A or B acts, C or up jumps, Start pauses. Most shapes are drawn when the cartridge is made; the sound driver is our own, 8008 samples a second.",
+  "issues": [
+   "A few scenes that the recorded playthrough does not show are slower for a moment, down to about 15 pictures a second instead of 25."
+  ]
+ },
+ "gamegear": {
+  "title": "Game Gear",
+  "kind": "sms",
+  "port": "our own (consoles/sms)",
+  "notes": "The picture is 160x100, half the size each way, so one-pixel lines can be lost: the pyramid's grid of lights shows as stripes. Compared over 2x2 cells for that reason. Some scene changes show black for a moment. Not tried on a real console.",
+  "product": "game.gg",
+  "replay": "game.gg",
+  "buttons": {
+   "action": "b",
+   "up": "up",
+   "down": "down",
+   "left": "left",
+   "right": "right"
+  },
+  "emulators": {
+   "Genesis Plus GX": {
+    "core": "genesis_plus_gx",
+    "box": [
+     0,
+     0.152778,
+     1,
+     0.694444
+    ],
+    "slack": 1.35,
+    "good": 12,
+    "cells": 2
+   }
+  }
+ },
+ "mastersystem": {
+  "title": "Master System",
+  "kind": "sms",
+  "port": "our own (consoles/sms)",
+  "notes": "The picture is 160x100, half the size each way, so one-pixel lines can be lost: the pyramid's grid of lights shows as stripes. Compared over 2x2 cells for that reason. It has 64 colours to choose from, so browns turn red or grey; its average may be 4.5% off instead of 3%. The picture fills only the middle of the screen. Not tried on a real console.",
+  "product": "game.sms",
+  "replay": "game.sms",
+  "buttons": {
+   "action": "b",
+   "up": "up",
+   "down": "down",
+   "left": "left",
+   "right": "right"
+  },
+  "emulators": {
+   "Genesis Plus GX": {
+    "core": "genesis_plus_gx",
+    "box": [
+     0.1875,
+     0.239583,
+     0.625,
+     0.520833
+    ],
+    "slack": 1.35,
+    "good": 12,
+    "cells": 2,
+    "average": 4.5,
+    "aside": 16
+   }
+  }
+ },
+ "gbc": {
+  "title": "Game Boy Color",
+  "kind": "gbc",
+  "port": "our own (consoles/gbc)",
+  "notes": "The picture is 160x100, half the size each way, so one-pixel lines can be lost; compared over 2x2 cells for that reason. Each 8x8 tile has 4 colours. The recorded run plays at 95% of full speed; the busiest rooms show fewer pictures. Only for the Color, not the grey Game Boy; needs a 4 MB cartridge with 32 KB of memory (MBC5). B acts, A or up jumps, Start pauses. Not tried on a real console.",
+  "product": "game.gbc",
+  "replay": "game.gbc",
+  "buttons": {
+   "action": "b",
+   "up": "up",
+   "down": "down",
+   "left": "left",
+   "right": "right"
+  },
+  "emulators": {
+   "mGBA": {
+    "core": "mgba",
+    "box": [
+     0,
+     0.152778,
+     1,
+     0.694444
+    ],
+    "slack": 1.35,
+    "good": 12,
+    "cells": 2
+   },
+   "SameBoy": {
+    "core": "sameboy",
+    "options": {
+     "sameboy_color_correction_mode": "off"
+    },
+    "box": [
+     0,
+     0.152778,
+     1,
+     0.694444
+    ],
+    "slack": 1.35,
+    "good": 12,
+    "cells": 2
+   }
+  }
+ },
+ "psp": {
+  "title": "PlayStation Portable",
+  "kind": "sdl",
+  "port": "our own engine, with SDL2",
+  "toolchain": "pspdev/pspdev@sha256:197b0f4e483ad9d1a24cf43a1656d2bd19ab372666421d181c37d2b5fbb0b945",
+  "cmake": "psp-cmake",
+  "product": "EBOOT.PBP",
+  "replay": "out/EBOOT.PBP",
+  "buttons": {
+   "action": "b",
+   "up": "up",
+   "down": "down",
+   "left": "left",
+   "right": "right"
+  },
+  "emulators": {
+   "PPSSPP": {
+    "core": "ppsspp",
+    "box": [
+     0.0458,
+     0,
+     0.9063,
+     1
+    ],
+    "start": 1100
+   }
+  }
+ },
+ "vita": {
+  "title": "PlayStation Vita",
+  "kind": "sdl",
+  "port": "our own engine, with SDL2",
+  "toolchain": "vitasdk/vitasdk@sha256:64167a1078ef472457f74682c4884da12db3eb752c5d7374ff25f0ae67b0c755",
+  "cmake": "cmake -DCMAKE_TOOLCHAIN_FILE=$VITASDK/share/vita.toolchain.cmake",
+  "product": "game.vpk",
+  "notes": "Compiled only: not started in an emulator or on a console yet."
+ },
+ "switch": {
+  "title": "Nintendo Switch",
+  "kind": "sdl",
+  "port": "our own engine, with SDL2",
+  "toolchain": "devkitpro/devkita64@sha256:1fc388c3a0d34bd2045a6dadcb1020e069d5f876a187fd705de14b4440c00282",
+  "cmake": "cmake -DCMAKE_TOOLCHAIN_FILE=/opt/devkitpro/cmake/Switch.cmake",
+  "product": "game.nro",
+  "notes": "Compiled only: not started in an emulator or on a console yet."
+ },
+ "wii": {
+  "title": "Wii",
+  "kind": "sdl",
+  "port": "our own engine, with SDL2",
+  "toolchain": "devkitpro/devkitppc@sha256:04bab308c032848c1ca5a09c02b4aaa4d505efd7996aab05b9a4eb15231b2868",
+  "cmake": "cmake -DCMAKE_TOOLCHAIN_FILE=/opt/devkitpro/cmake/Wii.cmake",
+  "product": "game.dol",
+  "replay": "out/game.dol",
+  "buttons": {
+   "action": "b",
+   "up": "up",
+   "down": "down",
+   "left": "left",
+   "right": "right"
+  },
+  "emulators": {
+   "Dolphin": {
+    "core": "dolphin",
+    "box": [
+     0,
+     0.0833,
+     1,
+     0.8333
+    ],
+    "device": 513
+   }
+  },
+  "notes": "Hold the Wii Remote sideways: 1 acts and shoots, 2 jumps."
+ },
+ "gamecube": {
+  "title": "GameCube",
+  "kind": "sdl",
+  "port": "our own engine, with SDL2",
+  "toolchain": "devkitpro/devkitppc@sha256:04bab308c032848c1ca5a09c02b4aaa4d505efd7996aab05b9a4eb15231b2868",
+  "cmake": "cmake -DCMAKE_TOOLCHAIN_FILE=/opt/devkitpro/cmake/GameCube.cmake",
+  "product": "game.dol",
+  "replay": "out/game.dol",
+  "buttons": {
+   "action": "a",
+   "up": "up",
+   "down": "down",
+   "left": "left",
+   "right": "right"
+  },
+  "emulators": {
+   "Dolphin": {
+    "core": "dolphin",
+    "box": [
+     0,
+     0.0833,
+     1,
+     0.8333
+    ]
+   }
+  }
+ },
+ "wiiu": {
+  "title": "Wii U",
+  "kind": "sdl",
+  "port": "our own engine, with SDL2",
+  "toolchain": "devkitpro/devkitppc@sha256:04bab308c032848c1ca5a09c02b4aaa4d505efd7996aab05b9a4eb15231b2868",
+  "cmake": "cmake -DCMAKE_TOOLCHAIN_FILE=/opt/devkitpro/cmake/WiiU.cmake",
+  "product": "game.wuhb",
+  "notes": "Compiled only: not started in an emulator or on a console yet."
+ },
+ "nes": {
+  "title": "NES",
+  "kind": "nes3",
+  "port": "our own (consoles/nes3)",
+  "product": "game.nes",
+  "replay": "game.nes",
+  "own_checks": [
+   "Mesen"
+  ],
+  "notes": "The third version, written for what a NES is good at: MMC5, 1 MB of program and 1 MB of tiles. The game's scripts are programs of the 6502, and every picture was made into tiles beforehand. The recorded run plays from start to finish at 96% of full speed. The stage that was reached is kept by the cartridge's battery. Checked with consoles/nes3/watch.py and menu.py, not by `make test-consoles`.",
+  "issues": [
+   "What none of the test players did is shown with the nearest picture that is there.",
+   "The last room of the sixth stage runs at two thirds of its speed.",
+   "Not tried on a real console."
+  ]
+ },
+ "nes1": {
+  "title": "NES v1",
+  "kind": "nes",
+  "port": "another-nes-go",
+  "product": "dist/beyond-the-fissure.nes",
+  "own_checks": [
+   "Mesen"
+  ],
+  "notes": "Built by `make nes`, checked by hand with a script in Mesen, not by `make test-consoles`. See [NES.md](NES.md).",
+  "issues": [
+   "Parts run at 40 to 65% of full speed on average, by an earlier measurement.",
+   "No recorded run of this build from start to finish yet; picture and sound are not compared either."
+  ]
+ },
+ "nes2": {
+  "title": "NES v2",
+  "kind": "nes2",
+  "port": "our own (consoles/nes2)",
+  "product": "game.nes",
+  "replay": "game.nes",
+  "buttons": {
+   "action": "b",
+   "jump": "a",
+   "up": "up",
+   "down": "down",
+   "left": "left",
+   "right": "right"
+  },
+  "notes": "A second engine, written for the NES itself: MMC5, 1 MB. The recorded run plays from start to finish at about 76% of full speed. The picture is 160x96, in the middle of the screen. The NES has 54 fixed colours and shows 13 of them at once here, so the picture check against the original colours does not pass: the hero is often orange or brown, and flashes of light lose detail. Music goes on when the game runs slowly. Start pauses. Not tried on a real console.",
+  "emulators": {
+   "Mesen": {
+    "core": "mesen",
+    "arguments": ["--init-first"],
+    "by_change": true,
+    "box": [
+     0.1875,
+     0.3,
+     0.625,
+     0.4
+    ],
+    "slack": 1.6,
+    "good": 14,
+    "cells": 2,
+    "average": 7,
+    "aside": 16
+   }
+  }
+ },
+ "chgame": {
+  "title": "CHGame",
+  "kind": "chgame",
+  "port": "our own",
+  "product": "dist/chgame/BeyondTheFissure.chgame",
+  "own_checks": [
+   "CHGame emulator"
+  ],
+  "notes": "Built by `make chgame`, checked by `make test-chgame`: every variable is as on the PC after every tick, part by part. See [CHGAME.md](CHGAME.md).",
+  "issues": [
+   "Its sound is not compared with the PC version's, and the emulator run has not pressed buttons on the finished file."
+  ]
+ },
+ "amiga": {
+  "title": "Amiga 1200",
+  "kind": "amiga",
+  "port": "our own (consoles/amiga)",
+  "toolchain": "amigadev/crosstools@sha256:d380691c6d2863f8b718b45945554f327d4a361dce9a98fb7df6b11e5e370b4d",
+  "product": "game.hdf",
+  "replay": "game.hdf",
+  "buttons": {
+   "action": "b",
+   "up": "up",
+   "down": "down",
+   "left": "left",
+   "right": "right"
+  },
+  "emulators": {
+   "PUAE": {
+    "core": "puae",
+    "box": [
+     0.05555555555555555,
+     0.1602787456445993,
+     0.8888888888888888,
+     0.6968641114982579
+    ],
+    "start": 600,
+    "options": {
+     "puae_model": "A1200",
+     "puae_kickstart": "aros",
+     "puae_video_standard": "PAL"
+    }
+   }
+  },
+  "notes": "A hard disk image that starts the game, for a plain A1200 with 2 MB. A stick in the second port: fire acts, up or a second button jumps. Or the cursor keys and space. Esc leaves."
+ },
+ "dos": {
+  "title": "DOS",
+  "kind": "dos",
+  "port": "our own (consoles/dos)",
+  "product": "game.zip",
+  "replay": "game.zip",
+  "buttons": {
+   "action": "b",
+   "up": "up",
+   "down": "down",
+   "left": "left",
+   "right": "right"
+  },
+  "emulators": {
+   "DOSBox Pure, VGA": {
+    "core": "dosbox_pure",
+    "box": [
+     0,
+     0,
+     1,
+     1
+    ],
+    "options": {
+     "dosbox_pure_machine": "vga",
+     "dosbox_pure_cycles": "7800"
+    }
+   },
+   "DOSBox Pure, EGA": {
+    "core": "dosbox_pure",
+    "tag": "ega",
+    "box": [
+     0,
+     0,
+     1,
+     1
+    ],
+    "colours": "64",
+    "options": {
+     "dosbox_pure_machine": "ega",
+     "dosbox_pure_cycles": "7800"
+    }
+   }
+  },
+  "notes": "For a PC with a 286 or better and an EGA or VGA card: unpack it and type FISSURE. On EGA it shows 16 colours chosen for every scene, or 16 of 64 where the monitor can. Sound from a Sound Blaster or the PC's speaker. Arrow keys, up jumps, Space or Enter acts, P pauses, Esc leaves."
+ },
+"dos-cga": {
+   "title": "DOS, CGA",
+   "kind": "dos",
+   "port": "our own (consoles/dos)",
+   "product": "game.zip",
+   "replay": "game.zip",
+   "buttons": {"action": "b", "up": "up", "down": "down", "left": "left", "right": "right"},
+   "emulators": {"DOSBox Pure, CGA": {"core": "dosbox_pure", "box": [0, 0, 1, 1], "colours": "cga",
+    "options": {"dosbox_pure_machine": "cga", "dosbox_pure_cycles": "7800"}}},
+   "notes": "For a PC with a 286 or better and a CGA card: unpack it and type FISSCGA. Each scene has the four colours of that card that suit it best, mixed in patterns of dots."
+  },
+   "dos-text": {
+   "title": "DOS, coloured text",
+   "kind": "dos",
+   "port": "our own (consoles/dos)",
+   "product": "game.zip",
+   "replay": "game.zip",
+   "buttons": {"action": "b", "up": "up", "down": "down", "left": "left", "right": "right"},
+   "emulators": {"DOSBox Pure, VGA": {"core": "dosbox_pure", "box": [0, 0, 1, 1], "colours": "text", "cells": 2,
+    "options": {"dosbox_pure_machine": "vga", "dosbox_pure_cycles": "7800"}}},
+   "notes": "The whole game in letters and signs, 80 by 50 in 16 colours: unpack it and type FISSTEXT. For a PC with a 286 or better and a VGA card; on EGA it has 43 rows, on CGA 25."
+  },
+  "amiga500": {
+  "title": "Amiga 500",
+  "kind": "amiga500",
+  "port": "our own (consoles/amiga)",
+  "toolchain": "amigadev/crosstools@sha256:d380691c6d2863f8b718b45945554f327d4a361dce9a98fb7df6b11e5e370b4d",
+  "product": "game.zip",
+  "replay": "game.m3u",
+  "buttons": {
+   "action": "b",
+   "up": "up",
+   "down": "down",
+   "left": "left",
+   "right": "right"
+  },
+  "emulators": {
+   "PUAE": {
+    "core": "puae",
+    "box": [
+     0.05555555555555555,
+     0.1602787456445993,
+     0.8888888888888888,
+     0.6968641114982579
+    ],
+    "start": 1500,
+    "arrive": 3600,
+    "slack": 1.45,
+    "signs": true,
+    "arguments": [
+     "--disks",
+     "still:1200"
+    ],
+    "options": {
+     "puae_model": "A500",
+     "puae_kickstart": "aros",
+     "puae_video_standard": "PAL",
+     "puae_floppy_multidrive": "disabled"
+    }
+   }
+  },
+  "notes": "Three floppy disks (.adf) for an Amiga 500 with 1 MB, which start by themselves. Playable, but choppy: about 10 pictures a second, fewer in the busiest scenes. It takes a while to start, every stage is loaded for 10 to 20 seconds, and it asks for the next disk twice. A stick in the second port: fire acts, up or a second button jumps. Or the cursor keys and space."
+ },
+ "jaguar": {
+  "title": "Atari Jaguar",
+  "kind": "jaguar",
+  "port": "our own (consoles/jaguar)",
+  "toolchain": "toarnold/jaguarvbcc@sha256:3ddd2d4f2d48612bae4931bbb0dcade285d81eb6808e4c65c2d009fe36650419",
+  "product": "game.j64",
+  "replay": "game.j64",
+  "buttons": {
+   "action": "b",
+   "up": "up",
+   "down": "down",
+   "left": "left",
+   "right": "right"
+  },
+  "emulators": {
+   "Virtual Jaguar": {
+    "core": "virtualjaguar",
+    "box": [
+     0.0463768115942029,
+     0.16796875,
+     0.927536231884058,
+     0.78125
+    ],
+    "options": {
+     "virtualjaguar_pal": "enabled",
+     "virtualjaguar_bios": "disabled",
+     "virtualjaguar_dram_timing": "measured",
+     "virtualjaguar_blitter_timing": "enabled",
+     "virtualjaguar_gpu_pipeline_timing": "enabled"
+    }
+   }
+  },
+  "notes": "A 4 MB cartridge. A or B acts, C or up jumps, Pause pauses, Option starts the part again."
+ },
+ "saturn": {
+  "title": "Sega Saturn",
+  "kind": "saturn",
+  "port": "our own engine",
+  "toolchain": "ijacquez/yaul@sha256:b6d272204767cd0a734139dd3a2ab298ef5912fb7b7224b78e6d9fac1a7825a6",
+  "product": "game.iso",
+  "replay": "game.cue",
+  "emulators": {
+   "Yabause": {
+    "core": "yabause",
+    "box": [
+     0,
+     0.0536,
+     1,
+     0.8929
+    ],
+    "start": 400,
+    "options": {
+     "yabause_numthreads": "1"
+    }
+   }
+  },
+  "buttons": {
+   "action": "b",
+   "up": "up",
+   "down": "down",
+   "left": "left",
+   "right": "right"
+  },
+  "notes": "A `.cue` and `.iso`. The sound chip plays the game's own recordings by itself.",
+  "issues": [
+   "Reading a part from the disc takes one to three seconds, on the last picture of the part before.",
+   "Yabause itself hangs now and then with its drawing threads on: 6 of 24 runs, none of 24 with `yabause_numthreads` at 1."
+  ]
+ },
+ "x16": {
+  "title": "Commander X16",
+  "state": "to look into",
+  "port": "https://github.com/cosmicr/anotherx16",
+  "notes": "Takes the DOS data."
+ },
+ "3ds": {
+  "title": "Nintendo 3DS",
+  "kind": "native",
+  "port": "our own engine, with libctru",
+  "toolchain": "devkitpro/devkitarm@sha256:a998edf6b06416b5c053edbcd879abfa22b1b88e9cd3f267f5c4ee9fec71a93a",
+  "cmake": "cmake -DCMAKE_TOOLCHAIN_FILE=/opt/devkitpro/cmake/3DS.cmake",
+  "product": "game.3dsx",
+  "replay": "out/game.3dsx",
+  "buttons": {
+   "action": "a",
+   "up": "up",
+   "down": "down",
+   "left": "left",
+   "right": "right"
+  },
+  "emulators": {
+   "Azahar": {
+    "core": "azahar",
+    "box": [
+     0.1,
+     0.04375,
+     0.8,
+     0.4166666666666667
+    ],
+    "options": {
+     "citra_graphics_api": "Software"
+    },
+    "blank": {
+     "Azahar/sdmc/3ds/dspfirm.cdc": 50000
+    }
+   }
+  },
+  "notes": "A `.3dsx`, for the Homebrew Launcher. On a real console the sound needs the DSP firmware that homebrew setups dump from it; without it the game is silent.",
+  "issues": []
+ },
+ "dreamcast": {
+  "title": "Dreamcast",
+  "kind": "native",
+  "port": "our own engine, with KallistiOS",
+  "toolchain": "kazade/dreamcast-sdk@sha256:7202a5d5d007bcb7802c48f1bf30b22d03e337927543b5396130f8420c6f37ec",
+  "cmake": ". /opt/toolchains/dc/kos/environ.sh && cmake -DCMAKE_TOOLCHAIN_FILE=$KOS_CMAKE_TOOLCHAIN",
+  "pack": "dreamcast.sh",
+  "product": "game.cdi",
+  "replay": "out/game.cdi",
+  "buttons": {
+   "action": "b",
+   "up": "up",
+   "down": "down",
+   "left": "left",
+   "right": "right"
+  },
+  "emulators": {
+   "Flycast": {
+    "core": "flycast",
+    "box": [
+     0,
+     0.1125,
+     1,
+     0.8333
+    ],
+    "options": {
+     "reicast_emulate_framebuffer": "enabled"
+    }
+   }
+  },
+  "notes": "A disc image that starts by itself on consoles that can read recorded CDs. A or X acts, B, Y or up jumps, left trigger and Start restart the stage."
+ },
+ "gba": {
+  "title": "Game Boy Advance",
+  "kind": "gba",
+  "port": "our own (consoles/gba)",
+  "toolchain": "devkitpro/devkitarm@sha256:a998edf6b06416b5c053edbcd879abfa22b1b88e9cd3f267f5c4ee9fec71a93a",
+  "product": "game.gba",
+  "replay": "game.gba",
+  "buttons": {
+   "action": "a",
+   "up": "up",
+   "down": "down",
+   "left": "left",
+   "right": "right"
+  },
+  "emulators": {
+   "mGBA": {
+    "core": "mgba",
+    "box": [
+     0,
+     0.03125,
+     1,
+     0.9375
+    ],
+    "slack": 1.4,
+    "good": 10,
+    "aside": 25
+   }
+  },
+  "notes": "The picture is 240x150. A or R acts, B or up jumps, Start pauses.",
+  "issues": [
+   "Not dimmed or brightened for the real screen, which is darker than an emulator's.",
+   "About 1% of the pictures are left out, in the busiest scenes."
+  ]
+ },
+ "snes": {
+  "title": "Super Nintendo (SA-1)",
+  "kind": "snes",
+  "port": "our own (consoles/snes)",
+  "product": "game.sfc",
+  "replay": "game.sfc",
+  "buttons": {
+   "action": "b",
+   "up": "up",
+   "down": "down",
+   "left": "left",
+   "right": "right"
+  },
+  "emulators": {
+   "Snes9x": {
+    "core": "snes9x",
+    "box": [
+     0.0625,
+     0.142857,
+     0.875,
+     0.714286
+    ],
+    "slack": 1.15,
+    "good": 10,
+    "aside": 25
+   },
+   "bsnes": {
+    "core": "bsnes",
+    "box": [
+     0.0625,
+     0.142857,
+     0.875,
+     0.714286
+    ],
+    "slack": 1.15,
+    "good": 10,
+    "aside": 25
+   }
+  },
+  "notes": "The picture is 224x160. Needs the SA-1, a second processor in the cartridge. B or Y acts, A, X or up jumps, Start pauses."
+ },
+ "snes-plain": {
+  "title": "Super Nintendo (plain cartridge)",
+  "kind": "snes",
+  "port": "our own (consoles/snes)",
+  "product": "game.sfc",
+  "replay": "game.sfc",
+  "buttons": {
+   "action": "b",
+   "up": "up",
+   "down": "down",
+   "left": "left",
+   "right": "right"
+  },
+  "emulators": {
+   "Snes9x": {
+    "core": "snes9x",
+    "box": [
+     0.0625,
+     0.142857,
+     0.875,
+     0.714286
+    ],
+    "slack": 1.35,
+    "good": 10,
+    "aside": 25
+   },
+   "bsnes": {
+    "core": "bsnes",
+    "box": [
+     0.0625,
+     0.142857,
+     0.875,
+     0.714286
+    ],
+    "slack": 2.3,
+    "good": 10,
+    "aside": 25
+   }
+  },
+  "notes": "The same without the SA-1. Most shapes are drawn when the cartridge is made, and only what changed is redrawn; each sound has the lowest rate that keeps it whole, up to 8000 samples a second.",
+  "plain": true,
+  "issues": [
+   "Usually about 18 pictures a second, of the game's 25; busy scenes have fewer, down to 6. The game itself stays in time, but for moments.",
+   "The 4 MB are full: more speed would need a larger cartridge or the SA-1."
+  ]
+ },
+ "ps2": {
+  "title": "PlayStation 2",
+  "kind": "sdl",
+  "port": "our own engine, with SDL2",
+  "toolchain": "ps2dev/ps2dev@sha256:5cc2274c1643a09865c0ca33a5e76b92bac233c41bb35838f545de19e5d814ff",
+  "product": "game.elf",
+  "replay": "out/game.elf",
+  "notes": "Checked in PCSX2, which needs the console's own BIOS: it has to come from a console of one's own, in .dev/consoles/system/pcsx2/bios.",
+  "script": "ps2.sh",
+  "emulators": {
+   "PCSX2": {
+    "core": "pcsx2",
+    "box": [
+     0,
+     0.0536,
+     1,
+     0.8929
+    ],
+    "start": 400
+   }
+  },
+  "buttons": {
+   "action": "b",
+   "up": "up",
+   "down": "down",
+   "left": "left",
+   "right": "right"
+  }
+ },
+ "xbox": {
+  "title": "Xbox (the first)",
+  "kind": "sdl",
+  "port": "our own engine, with SDL2",
+  "toolchain": "ghcr.io/xboxdev/nxdk@sha256:aaec57bbb3cf092566fefe0c19264c7121896c9eea27417c258afb407eeab37d",
+  "cmake": "cmake -DCMAKE_TOOLCHAIN_FILE=$NXDK_DIR/share/toolchain-nxdk.cmake",
+  "product": "game.iso",
+  "replay": "out/game.iso",
+  "emulators": {
+   "xemu": {
+    "core": "xemu",
+    "wait": 16,
+    "box": [
+     0,
+     0.0833,
+     1,
+     0.8333
+    ],
+    "start": 900,
+    "at_once": 2
+   }
+  },
+  "buttons": {
+   "action": "a",
+   "up": "up",
+   "down": "down",
+   "left": "left",
+   "right": "right"
+  },
+  "notes": "Checked in xemu, which needs files of the console, from a console of one's own, in .dev/consoles/xemu/bios: the MCPX boot ROM `mcpx_1.0.bin`, and `Complex_4627.bin`, a BIOS that starts unsigned programs. A or X acts, B, Y or up jumps, Back restarts the stage.",
+  "issues": [
+   "In xemu as it comes (0.8.141) the game is silent, like every program made with nxdk ([its issue 1529](https://github.com/xemu-project/xemu/issues/1529)): what goes straight to the sound chip only gets out through its option `-audio driver=wav,path=FILE`, which the checks use."
+  ]
+ },
+ "3do": {
+  "title": "3DO",
+  "kind": "3do",
+  "port": "our own engine",
+  "engine": "https://github.com/trapexit/3do-devkit",
+  "commit": "54c277b1f2eb7b50961c56ea39a23b85075af305",
+  "product": "game.iso",
+  "replay": "game.iso",
+  "emulators": {
+   "Opera": {
+    "core": "opera",
+    "box": [
+     0,
+     0.08333333333333333,
+     1,
+     0.8333333333333334
+    ],
+    "start": 700
+   }
+  },
+  "buttons": {
+   "action": "y",
+   "up": "up",
+   "down": "down",
+   "left": "left",
+   "right": "right"
+  },
+  "notes": "A signed disc image, made with the console's own kit. The cel engine draws the shapes, at the game's own 320x200, and the sound processor plays the recordings by itself.",
+  "issues": [
+   "The disc carries 3DO's own system files and libraries, as every 3DO disc does. No licence for them has been found.",
+   "In the busiest scenes some pictures are left out: about one in twenty over the whole game.",
+   "Reading a part from the disc takes a moment, on the last picture of the part before.",
+   "Not tried on a real console, or on a PAL one."
+  ]
+ },
+ "pico8": {
+  "title": "PICO-8",
+  "kind": "pico8",
+  "port": "our own engine, in Lua",
+  "product": "fissure.zip",
+  "replay": "fissure.p8",
+  "emulators": {
+   "PICO-8": {
+    "core": "pico8",
+    "box": [
+     0,
+     0,
+     1,
+     1
+    ],
+    "checks": [
+     "play"
+    ],
+    "aside": 25,
+    "good": 10,
+    "cells": 2
+   },
+   "Chromium": {
+    "core": "web",
+    "box": [
+     0,
+     0.1875,
+     1,
+     0.625
+    ],
+    "checks": [
+     "boot",
+     "input"
+    ],
+    "start": 500
+   }
+  },
+  "notes": "The whole game in 31 cartridges: `fissure.p8` is the program, the others are its data. 128x80 in the colours PICO-8 has. The `-web` zip beside it plays in a browser.",
+  "buttons": {
+   "action": "a",
+   "jump": "b",
+   "right": "right",
+   "left": "left",
+   "up": "up",
+   "down": "down"
+  },
+  "issues": [
+   "128x80 pixels: the finest lines are uneven or lost.",
+   "Its pictures are compared in the PC version's colours and in coarse cells, as PICO-8 has 32 fixed colours and large pixels. How its own colours look was judged by eye.",
+   "The sounds are PICO-8's own notes, made from the recordings: close in loudness and length, not in detail."
+  ]
+ }
+}

@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beyond the Fissure</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #07080d; color: #c9ccd8; overflow: hidden;
+               font: 16px/1.5 ui-monospace, Menlo, Consolas, monospace; }
+  [hidden] { display: none !important; }
+  main { height: 100%; display: flex; align-items: center; justify-content: center; }
+  #gate { width: min(24rem, 90vw); }
+  h1 { font-size: 1.4rem; font-weight: 600; margin: 0 0 1.5rem; color: #fff; }
+  label { display: block; margin-bottom: .4rem; }
+  input, button { font: inherit; width: 100%; padding: .7rem .8rem; border-radius: 3px; }
+  input { background: #12141d; color: #fff; border: 1px solid #4a4f63; }
+  button { margin-top: .8rem; background: #d2542c; color: #fff; border: 0; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: default; }
+  :focus-visible { outline: 2px solid #ffb38f; outline-offset: 2px; }
+  #message { min-height: 1.5em; margin: .8rem 0 0; color: #ffb38f; }
+  #keys { margin: 1.2rem 0 0; font-size: .85rem; color: #9499ab; }
+  /* the canvas keeps the game's 16:10 at any window size */
+  #canvas { display: block; width: min(100vw, 160vh) !important; height: min(100vh, 62.5vw) !important;
+            image-rendering: pixelated; outline: none; }
+</style>
+</head>
+<body>
+<main>
+  <form id="gate">
+    <h1>Beyond the Fissure</h1>
+    <label for="password">Password</label>
+    <input id="password" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" autofocus>
+    <button id="play">Play</button>
+    <p id="message" role="status"></p>
+    <p id="keys">Arrows or WASD to move, Space to act, F for fullscreen, R to restart the scene.
+      You need a keyboard.</p>
+  </form>
+  <canvas id="canvas" width="960" height="600" tabindex="-1" hidden></canvas>
+</main>
+<script>
+const LOCK = /*LOCK*/null;
+const $ = (id) => document.getElementById(id);
+const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+
+async function unlock(password) {
+  const raw = new TextEncoder().encode(password.trim().normalize("NFC"));
+  const base = await crypto.subtle.importKey("raw", raw, "PBKDF2", false, ["deriveKey"]);
+  const key = await crypto.subtle.deriveKey(
+    { name: "PBKDF2", hash: "SHA-256", salt: bytes(LOCK.salt), iterations: LOCK.iterations },
+    base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+  const packed = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes(LOCK.iv) }, key, bytes(LOCK.data));
+  const stream = new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip"));
+  const all = await new Response(stream).arrayBuffer();
+  const jsLength = new DataView(all).getUint32(0, true);
+  return { js: new TextDecoder().decode(new Uint8Array(all, 4, jsLength)), wasm: all.slice(4 + jsLength) };
+}
+
+function start(game) {
+  $("gate").hidden = true;
+  $("canvas").hidden = false;
+  $("canvas").focus();
+  window.Module = {
+    canvas: $("canvas"),
+    wasmBinary: game.wasm,
+    print: (s) => console.log(s),
+    printErr: (s) => console.warn(s),
+    onExit: () => ended("The game has ended. Enter the password to play again."),
+    onAbort: () => ended("The game stopped unexpectedly. Reload the page to try again."),
+  };
+  const script = document.createElement("script");
+  script.textContent = game.js;
+  document.body.appendChild(script);
+}
+
+function ended(text) {
+  sessionStorage.setItem("btf-message", text);
+  location.reload();
+}
+
+const note = (() => { try { const m = sessionStorage.getItem("btf-message"); sessionStorage.removeItem("btf-message"); return m; } catch { return null; } })();
+if (note) $("message").textContent = note;
+
+$("gate").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!window.crypto || !crypto.subtle || !window.DecompressionStream) {
+    $("message").textContent = "This browser can't open the game here. Use an up-to-date browser, and open the file directly or over https.";
+    return;
+  }
+  $("play").disabled = true;
+  $("message").textContent = "Opening…";
+  try {
+    start(await unlock($("password").value));
+  } catch (error) {
+    console.warn(error);
+    $("message").textContent = "That password doesn't open it. Check it and try again.";
+    $("play").disabled = false;
+    $("password").select();
+  }
+});
+</script>
+</body>
+</html>

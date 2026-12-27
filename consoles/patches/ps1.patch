@@ -1,0 +1,220 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+new file mode 100644
+index 0000000..d00a76d
+--- /dev/null
++++ b/CMakeLists.txt
+@@ -0,0 +1,10 @@
++cmake_minimum_required(VERSION 3.21)
++project(rawpsx LANGUAGES C ASM)
++file(GLOB SOURCES src/*.c src/mem.s)
++list(FILTER SOURCES EXCLUDE REGEX "/menu\\.c$")
++psn00bsdk_add_executable(rawpsx GPREL ${SOURCES})
++target_compile_options(rawpsx PRIVATE -O2 -fno-strict-aliasing)
++if(REPLAY)
++  target_compile_definitions(rawpsx PRIVATE BTF_REPLAY)
++endif()
++psn00bsdk_add_cd_image(iso btf iso.xml DEPENDS rawpsx)
+diff --git a/iso.xml b/iso.xml
+index 4722e7d..2fe44de 100644
+--- a/iso.xml
++++ b/iso.xml
+@@ -1,34 +1,31 @@
+ <?xml version="1.0" encoding="UTF-8"?>
+-  <iso_project image_name="rawpsx.iso">
++  <iso_project image_name="btf.bin" cue_sheet="btf.cue">
+   <track type="data">
+     <identifiers
+       system      ="PLAYSTATION"
+       application ="PLAYSTATION"
+-      volume      ="ANOTHERW"
+-      volume_set  ="ANOTHERW"
+-      publisher   ="FGSFDS"
++      volume      ="BEYONDTHEFISSURE"
++      volume_set  ="BEYONDTHEFISSURE"
++      publisher   ="TONYMAMACOS"
+     />
+     <directory_tree>
+-      <file name="system.cnf" type="data" source="system.cnf"/>
++      <file name="system.cnf" type="data" source="${PROJECT_SOURCE_DIR}/system.cnf"/>
+       <file name="rawpsx.exe" type="data" source="rawpsx.exe"/>
+-      <dir  name="data" source="data">
+-        <file name="bank01" type="data" source="data/bank01"/>
+-        <file name="bank02" type="data" source="data/bank02"/>
+-        <file name="bank03" type="data" source="data/bank03"/>
+-        <file name="bank04" type="data" source="data/bank04"/>
+-        <file name="bank05" type="data" source="data/bank05"/>
+-        <file name="bank06" type="data" source="data/bank06"/>
+-        <file name="bank07" type="data" source="data/bank07"/>
+-        <file name="bank08" type="data" source="data/bank08"/>
+-        <file name="bank09" type="data" source="data/bank09"/>
+-        <file name="bank0a" type="data" source="data/bank0a"/>
+-        <file name="bank0b" type="data" source="data/bank0b"/>
+-        <file name="bank0c" type="data" source="data/bank0c"/>
+-        <file name="bank0d" type="data" source="data/bank0d"/>
+-        <file name="memlist.bin" type="data" source="data/memlist.bin"/>
++      <dir  name="data" >
++        <file name="bank01" type="data" source="${PROJECT_SOURCE_DIR}/data/bank01"/>
++        <file name="bank02" type="data" source="${PROJECT_SOURCE_DIR}/data/bank02"/>
++        <file name="bank03" type="data" source="${PROJECT_SOURCE_DIR}/data/bank03"/>
++        <file name="bank04" type="data" source="${PROJECT_SOURCE_DIR}/data/bank04"/>
++        <file name="bank05" type="data" source="${PROJECT_SOURCE_DIR}/data/bank05"/>
++        <file name="bank06" type="data" source="${PROJECT_SOURCE_DIR}/data/bank06"/>
++        <file name="bank07" type="data" source="${PROJECT_SOURCE_DIR}/data/bank07"/>
++        <file name="bank08" type="data" source="${PROJECT_SOURCE_DIR}/data/bank08"/>
++        <file name="bank09" type="data" source="${PROJECT_SOURCE_DIR}/data/bank09"/>
++        <file name="bank0a" type="data" source="${PROJECT_SOURCE_DIR}/data/bank0a"/>
++        <file name="bank0b" type="data" source="${PROJECT_SOURCE_DIR}/data/bank0b"/>
++        <file name="memlist.bin" type="data" source="${PROJECT_SOURCE_DIR}/data/memlist.bin"/>
+       </dir>
+       <dummy sectors="1024"/>
+     </directory_tree>
+   </track>
+   </iso_project>
+-</xml>
+diff --git a/src/gfx.c b/src/gfx.c
+index 6e597eb..7660dfb 100644
+--- a/src/gfx.c
++++ b/src/gfx.c
+@@ -307,6 +307,9 @@ static void gfx_fill_polygon(u8 color, u16 zoom, s16 x, s16 y) {
+     return;
+   }
+ 
++  if (gfx_num_verts < 4)
++    return; // two corners are no area: the loop below would run on to the bottom of the screen
++
+   if (gfx_num_verts == 4 && bbw == 0 && bbh <= 1) {
+     gfx_draw_point(color, x, y);
+     return;
+diff --git a/src/main.c b/src/main.c
+index d0e11d3..4f564c1 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -9,7 +9,16 @@
+ #include "vm.h"
+ #include "util.h"
+ #include "game.h"
+-#include "menu.h"
++
++#if defined(BTF_REPLAY) // the recorded run, a step for each of the game's ticks
++#include "replay_keys.h"
++static u32 replayKeys() {
++	static unsigned long run, used;
++	while (run < kReplayRuns && used == kReplay[run].count) { ++run; used = 0; }
++	const unsigned k = run < kReplayRuns ? (++used, kReplay[run].keys) : 0;
++	return (k & 1 ? IN_DIR_RIGHT : 0) | (k & 2 ? IN_DIR_LEFT : 0) | (k & 4 ? IN_DIR_DOWN : 0) | (k & 8 ? IN_DIR_UP : 0) | (k & 16 ? IN_ACTION : 0);
++}
++#endif
+ 
+ int main(int argc, const char *argv[]) {
+   gfx_init();
+@@ -19,15 +28,17 @@ int main(int argc, const char *argv[]) {
+   pad_init();
+   vm_init();
+ 
+-  // show our own intro and menu
+-  const int start_part = menu_run();
+-
+   // start the actual game
+-  vm_restart_at(start_part, 0);
++  res_str_tab = str_tab_en;
++  vm_restart_at(START_PART, 0);
+ 
+   while (1) {
+     vm_setup_tasks();
++#if defined(BTF_REPLAY)
++    vm_update_input(replayKeys());
++#else
+     vm_update_input(pad_get_input());
++#endif
+     vm_run();
+     snd_update();
+     mus_update();
+diff --git a/src/res.c b/src/res.c
+index 716c540..d247390 100644
+--- a/src/res.c
++++ b/src/res.c
+@@ -1,3 +1,4 @@
++#include <psxapi.h>
+ #include <string.h>
+ 
+ #include "types.h"
+diff --git a/src/snd.c b/src/snd.c
+index a4f0046..a371a5e 100644
+--- a/src/snd.c
++++ b/src/snd.c
+@@ -1,5 +1,4 @@
+ #include <stdlib.h>
+-#include <malloc.h>
+ #include <stdio.h>
+ #include <psxapi.h>
+ #include <psxspu.h>
+@@ -72,13 +71,13 @@ static inline s32 spu_alloc(s32 size) {
+ }
+ 
+ static inline void spu_key_on(const u32 mask) {
+-  SpuWait(); // TODO: is this advisable to do in an interrupt handler?
++  SpuIsTransferCompleted(SPU_TRANSFER_WAIT); // TODO: is this advisable to do in an interrupt handler?
+   *SPU_KEY_ON_LO = mask;
+   *SPU_KEY_ON_HI = mask >> 16;
+ }
+ 
+ static inline void spu_key_off(const u32 mask) {
+-  SpuWait(); // TODO: is this advisable to do in an interrupt handler?
++  SpuIsTransferCompleted(SPU_TRANSFER_WAIT); // TODO: is this advisable to do in an interrupt handler?
+   *SPU_KEY_OFF_LO = mask;
+   *SPU_KEY_OFF_HI = mask >> 16;
+ }
+@@ -94,13 +93,6 @@ static inline void spu_clear_voice(const u32 v) {
+   SPU_VOICE(v)->vol_current = 0;
+ }
+ 
+-// unfortunately the psn00bsdk function for this is bugged:
+-// it checks against 0x1000..0xffff instead of 0x1000..0x7ffff
+-// fortunately, the address is stored in a global variable
+-// unfortunately, reading it from C requires GP-relative addressing
+-// so we have to implement the function in assembly (see spu.s)
+-extern u32 spu_set_transfer_addr(const u32 addr);
+-
+ void snd_init(void) {
+   SpuInit();
+   snd_clear_cache();
+@@ -181,9 +173,9 @@ sound_t *snd_cache_sound(const u8 *data, u16 size, const int type) {
+   }
+ 
+   SpuSetTransferMode(SPU_TRANSFER_BY_DMA);
+-  spu_set_transfer_addr(snd->spuaddr);
+-  SpuWrite((void *)data, snd->size);
+-  SpuWait(); // wait for transfer to complete
++  SpuSetTransferStartAddr(snd->spuaddr);
++  SpuWrite((const uint32_t *)data, snd->size);
++  SpuIsTransferCompleted(SPU_TRANSFER_WAIT); // wait for transfer to complete
+ 
+   return snd;
+ }
+@@ -195,7 +187,7 @@ void snd_play_sound(const u8 ch, const u8 *data, const u16 freq, const u8 vol) {
+     printf("snd_play_sound(%p): unknown sound\n", data);
+     return;
+   }
+-  const u32 chmask = SPU_VOICECH((u32)ch);
++  const u32 chmask = (1u << ch);
+   if (snd->size && snd->spuaddr >= 0) {
+     const s16 vvol = (s16)vol << 8;
+     SPU_VOICE(ch)->vol_left = vvol;
+@@ -208,7 +200,7 @@ void snd_play_sound(const u8 ch, const u8 *data, const u16 freq, const u8 vol) {
+ }
+ 
+ void snd_stop_sound(const u8 ch) {
+-  snd_key_mask &= SPU_VOICECH((u32)ch);
++  snd_key_mask &= (1u << ch);
+   // just kill the volume, using keyoff produces noticeable pops and delays
+   snd_set_sound_vol(ch, 0);
+ }
+diff --git a/src/vm.c b/src/vm.c
+index 94f2c52..4781336 100644
+--- a/src/vm.c
++++ b/src/vm.c
+@@ -1,3 +1,4 @@
++#include <psxapi.h>
+ #include <string.h>
+ #include <stdio.h>
+ #include <psxgpu.h>
