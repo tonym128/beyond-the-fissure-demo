@@ -17,7 +17,9 @@ engine/mode we wrote where no prior official or community port existed.
 | `dos/` | DOS CGA & 80×50 coloured text | 4-color dithered CGA and 80×50 coloured text modes (plus VGA/EGA). The original 1991 DOS release only supported EGA/VGA. |
 | `snes/` | Super Nintendo (SA-1) | SA-1 coprocessor engine (plus plain cartridge build). The 1992 SNES release used a plain cartridge. |
 | `neural/` | Neural / HD Renderer | Custom Vulkan/compute renderer source *(no proprietary NVIDIA DLLs or paintings included)*. |
-| `emulators/` | Redistributable libretro cores | Symlinks to `bsnes_libretro.so` and `dosbox_pure_libretro.so` in `../../emulators/cores/`, plus instructions for fetching `genesis_plus_gx` (SMS/Game Gear). |
+| `nes2/` | NES (MMC5, real-time 6502) | Custom 6502/MMC5 engine (160×96, ~76% speed). |
+| `nes3/` | NES (MMC5, pre-rendered tiles) | Pre-rendered tile + 6502-compiled-script engine (1 MB PRG + 1 MB CHR, ~96% speed). *(`audio3.py` is trimmed to demo-only music/SFX in this repo.)* |
+| `emulators/` | Redistributable libretro cores | Symlinks to `bsnes_libretro.so`, `dosbox_pure_libretro.so`, and `mesen_libretro.so` in `../../emulators/cores/`, plus instructions for fetching `genesis_plus_gx` (SMS/Game Gear). |
 
 ## Build the C++ core
 
