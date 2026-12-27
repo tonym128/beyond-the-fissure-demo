@@ -22,6 +22,8 @@ After checking existing official releases and homebrew ports, these custom *Anot
 
 *(Note: other platforms in this repo—such as Amiga, DOS VGA/EGA, Mega Drive, SNES plain, 3DO, NES, GBC, GBA, Jaguar, Saturn, PICO-8, N64, DS, PS1, Dreamcast, 3DS, PSP, Vita, Switch, Wii U, PS2, GameCube, Wii, and Xbox—do have existing official releases or prior community/homebrew ports.)*
 
+A standalone bundle of our C++ core (restored to the original 1991 DOS *Another World* `kMemListParts` resource table) alongside those first-of-their-kind engines and symlinked emulator cores is in [`another-world-engines/`](another-world-engines/README.md).
+
 ## Links
 
 - **Full game (itch.io):** https://tonym128.itch.io/beyond-the-fissure
