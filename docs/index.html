@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Beyond the Fissure — Demo &amp; Engines</title>
+  <meta name="description" content="Playable demo ROMs, custom engine source code across desktop, web, mobile, and classic consoles, repeatable builds, and redistributable libretro emulator cores for Beyond the Fissure.">
+  <style>
+    :root {
+      --bg: #0c0a0e;
+      --surface: #15121a;
+      --surface-2: #1c1823;
+      --border: #2c2538;
+      --text: #ece6df;
+      --muted: #a69cac;
+      --accent: #f08a4b;
+      --accent-soft: #f5b971;
+      --teal: #5fb3a1;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      color: var(--text);
+      background:
+        radial-gradient(ellipse 900px 420px at 50% -10%, rgba(240, 138, 75, 0.16), transparent 70%),
+        radial-gradient(ellipse 600px 300px at 85% 15%, rgba(95, 179, 161, 0.08), transparent 70%),
+        var(--bg);
+      line-height: 1.6;
+    }
+
+    a { color: var(--accent-soft); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    .wrap { max-width: 1020px; margin: 0 auto; padding: 0 1.25rem; }
+
+    header {
+      padding: 4rem 0 2.5rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .badge {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--accent-soft);
+      border: 1px solid rgba(240, 138, 75, 0.4);
+      background: rgba(240, 138, 75, 0.1);
+      padding: 0.25rem 0.65rem;
+      border-radius: 999px;
+      margin-bottom: 1rem;
+    }
+
+    h1 {
+      font-size: clamp(2rem, 5vw, 3.3rem);
+      line-height: 1.1;
+      margin: 0 0 0.85rem;
+      letter-spacing: -0.02em;
+    }
+
+    .lead {
+      font-size: 1.12rem;
+      color: var(--muted);
+      max-width: 48rem;
+      margin: 0 0 1.75rem;
+    }
+
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.68rem 1.1rem;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 0.95rem;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+
+    .btn:hover {
+      border-color: var(--accent);
+      text-decoration: none;
+      transform: translateY(-1px);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #160f0a;
+      border-color: var(--accent);
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-soft);
+      border-color: var(--accent-soft);
+    }
+
+    section { padding: 2.5rem 0; border-bottom: 1px solid var(--border); }
+    section:last-of-type { border-bottom: none; }
+
+    h2 {
+      font-size: 1.45rem;
+      margin: 0 0 1rem;
+      letter-spacing: -0.01em;
+    }
+
+    p { margin: 0 0 1rem; color: var(--muted); }
+    p strong { color: var(--text); }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 1rem;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.15rem 1.2rem;
+    }
+
+    .card h3 {
+      margin: 0 0 0.45rem;
+      font-size: 1.02rem;
+      color: var(--text);
+    }
+
+    .card p {
+      margin: 0;
+      font-size: 0.93rem;
+      color: var(--muted);
+    }
+
+    .card code, p code, li code {
+      font-family: var(--mono);
+      font-size: 0.86em;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 0.08rem 0.35rem;
+      border-radius: 5px;
+      color: var(--accent-soft);
+    }
+
+    .note {
+      background: rgba(95, 179, 161, 0.08);
+      border: 1px solid rgba(95, 179, 161, 0.32);
+      border-radius: 10px;
+      padding: 0.95rem 1.15rem;
+      margin-top: 1.25rem;
+      color: var(--text);
+      font-size: 0.95rem;
+    }
+
+    .platforms {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 0.85rem;
+    }
+
+    .plat {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.9rem 1rem;
+    }
+
+    .plat strong {
+      display: block;
+      margin-bottom: 0.25rem;
+      color: var(--teal);
+      font-size: 0.82rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      font-family: var(--mono);
+    }
+
+    .plat span {
+      font-size: 0.92rem;
+      color: var(--text);
+    }
+
+    pre {
+      background: #09080b;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1rem 1.1rem;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 0.86rem;
+      line-height: 1.55;
+      color: #e6dfd5;
+      margin: 0.75rem 0 0;
+    }
+
+    .links-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 0.85rem;
+    }
+
+    .link-card {
+      display: block;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.95rem 1.1rem;
+      transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+
+    .link-card:hover {
+      border-color: var(--accent);
+      text-decoration: none;
+      transform: translateY(-1px);
+    }
+
+    .link-card strong {
+      display: block;
+      color: var(--text);
+      margin-bottom: 0.2rem;
+    }
+
+    .link-card span {
+      display: block;
+      color: var(--muted);
+      font-size: 0.86rem;
+      font-family: var(--mono);
+      word-break: break-word;
+    }
+
+    ul {
+      margin: 0.5rem 0 0;
+      padding-left: 1.25rem;
+      color: var(--muted);
+    }
+    li { margin-bottom: 0.35rem; }
+
+    footer {
+      padding: 2rem 0 3rem;
+      color: var(--muted);
+      font-size: 0.88rem;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <div class="badge">Public Demo &amp; Engines &middot; v1.0.0</div>
+      <h1>Beyond the Fissure</h1>
+      <p class="lead">
+        An independent homage to <em>Another World</em>, built on a clean-room virtual machine and ported
+        to desktop, web, mobile, and classic consoles. This repository publishes the
+        <strong>engine source code</strong>, <strong>playable demo ROMs</strong>,
+        <strong>repeatable builds</strong>, and <strong>redistributable emulator cores</strong> —
+        with <strong>no game source code</strong>.
+      </p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="https://tonym128.itch.io/beyond-the-fissure">Get the Full Game (itch.io)</a>
+        <a class="btn" href="https://tonym128.github.io/beyond-the-fissure">Read the Release Article</a>
+        <a class="btn" href="https://github.com/tonym128/beyond-the-fissure-demo">Browse the GitHub Repo</a>
+        <a class="btn" href="https://github.com/tonym128/beyond-the-fissure-demo/tree/main/demo">Download Demo ROMs</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section>
+      <h2>What's in this repository</h2>
+      <div class="grid">
+        <div class="card">
+          <h3>Playable Demo ROMs (<code>demo/</code>)</h3>
+          <p>Ready-to-run builds of the prologue, Stage 1, and end card for PC, web, mobile, and retro consoles, verified with <code>SHA256SUMS.txt</code>.</p>
+        </div>
+        <div class="card">
+          <h3>Our Engine Source (<code>src/</code>, <code>consoles/</code>, <code>chgame/</code>)</h3>
+          <p>Complete source code for every engine we wrote: the core C++ VM, SDL2 &amp; headless runners, neural renderer, CHGame/ESP32, PICO-8, and all custom console ports.</p>
+        </div>
+        <div class="card">
+          <h3>Pre-built Native Binaries (<code>bin/</code>)</h3>
+          <p>Compiled Linux binaries for <code>btf-desktop</code> and <code>btf-headless</code> ready to run directly against the included demo data.</p>
+        </div>
+        <div class="card">
+          <h3>Repeatable Build Process</h3>
+          <p><code>Makefile</code>, Docker packaging (<code>packaging/</code>), pinned console toolchains, and pure packing helpers so builds reproduce deterministically.</p>
+        </div>
+        <div class="card">
+          <h3>Emulator Cores (<code>emulators/</code>)</h3>
+          <p>17 redistributable Linux x86_64 libretro cores (GPL / MPL / MIT) with full license notes and a script to fetch additional non-bundled cores.</p>
+        </div>
+        <div class="card">
+          <h3>Demo-Only Data (<code>data/</code>)</h3>
+          <p>Compiled demo banks (<code>memlist.bin</code> + <code>bank*</code>) and original-format conversion (<code>data-original/</code>) for external <em>Another World</em> engines.</p>
+        </div>
+      </div>
+      <div class="note">
+        <strong>Engines play the full game too:</strong> while only the demo data and demo ROMs are included here, the
+        core C++ and console engines still support loading all parts (<code>16001</code>–<code>16008</code>) if you supply
+        your own full-game data from itch.io.
+      </div>
+    </section>
+
+    <section>
+      <h2>Environments &amp; platforms</h2>
+      <div class="platforms">
+        <div class="plat"><strong>Desktop / Web / Mobile</strong><span>Linux, Windows, macOS (build scripts), Web (WASM), Android, OUYA</span></div>
+        <div class="plat"><strong>Nintendo</strong><span>NES, Game Boy Color, Game Boy Advance, SNES (SA-1 &amp; plain), N64, DS, 3DS, GameCube, Wii, Wii U, Switch</span></div>
+        <div class="plat"><strong>Sega</strong><span>Master System, Game Gear, Mega Drive, 32X, Saturn, Dreamcast</span></div>
+        <div class="plat"><strong>Sony &amp; Microsoft</strong><span>PlayStation, PS2, PSP, PS Vita, Xbox</span></div>
+        <div class="plat"><strong>Classic Computers &amp; More</strong><span>DOS (VGA / EGA / CGA / Text), Amiga 500, Amiga 1200, Atari Jaguar</span></div>
+        <div class="plat"><strong>Homebrew &amp; Fantasy</strong><span>CHGame (ESP32), PICO-8 (Lua), Neural/HD Renderer (source only)</span></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Quick start</h2>
+      <pre># Run the included Linux demo
+./bin/btf-desktop
+./demo/pc/beyond-the-fissure-demo-1.0.0-linux
+
+# Verify every demo ROM checksum
+make verify-demo
+
+# Rebuild native engines from source (requires g++ and SDL2)
+make all
+make run
+make run-headless
+
+# Repeatable cross-platform &amp; console builds
+make linux
+make windows
+make web
+make consoles CONSOLES="gba gbc snes megadrive"
+
+# Fetch additional non-bundled libretro cores (genesis_plus_gx, picodrive, snes9x)
+make fetch-emulators</pre>
+    </section>
+
+    <section>
+      <h2>What's intentionally excluded</h2>
+      <ul>
+        <li><strong>No game source code:</strong> level/stage generators, story scripts, asset compilers, storyboard files, and full-game song definitions remain private.</li>
+        <li><strong>No full-game data:</strong> only the demo banks and demo ROMs are published here.</li>
+        <li><strong>No proprietary files:</strong> no console BIOS/MCPX files, no NVIDIA DLSS DLLs, no 3DO system files/ISO, and no commercial PICO-8 binary.</li>
+        <li><strong>No non-commercial emulator cores in Git:</strong> <code>genesis_plus_gx</code>, <code>picodrive</code>, and <code>snes9x</code> are fetched locally via <code>emulators/fetch_cores.sh</code>.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Links</h2>
+      <div class="links-grid">
+        <a class="link-card" href="https://tonym128.itch.io/beyond-the-fissure">
+          <strong>Full Game on itch.io</strong>
+          <span>tonym128.itch.io/beyond-the-fissure</span>
+        </a>
+        <a class="link-card" href="https://tonym128.github.io/beyond-the-fissure">
+          <strong>Release Article (short link)</strong>
+          <span>tonym128.github.io/beyond-the-fissure</span>
+        </a>
+        <a class="link-card" href="https://tonym128.github.io/2026/12/26/beyond-the-fissure.html">
+          <strong>Release Article (full URL)</strong>
+          <span>tonym128.github.io/2026/12/26/beyond-the-fissure.html</span>
+        </a>
+        <a class="link-card" href="https://github.com/tonym128/beyond-the-fissure-demo">
+          <strong>GitHub Repository</strong>
+          <span>github.com/tonym128/beyond-the-fissure-demo</span>
+        </a>
+        <a class="link-card" href="https://github.com/tonym128/beyond-the-fissure-demo/blob/main/demo/DEMO_FILES.md">
+          <strong>Demo ROMs &amp; Emulator Guide</strong>
+          <span>demo/DEMO_FILES.md</span>
+        </a>
+        <a class="link-card" href="https://github.com/tonym128/beyond-the-fissure-demo/blob/main/emulators/LICENSES.md">
+          <strong>Emulator Core Licenses</strong>
+          <span>emulators/LICENSES.md</span>
+        </a>
+        <a class="link-card" href="https://github.com/tonym128/beyond-the-fissure-demo/blob/main/consoles/README.md">
+          <strong>Console Engines Overview</strong>
+          <span>consoles/README.md</span>
+        </a>
+        <a class="link-card" href="https://tonym128.github.io">
+          <strong>Author Blog</strong>
+          <span>tonym128.github.io</span>
+        </a>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <em>Beyond the Fissure</em> is an independent homage to <em>Another World</em> and is not affiliated with or endorsed by Éric Chahi or the owners of <em>Another World</em>.
+    </div>
+  </footer>
+</body>
+</html>
