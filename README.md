@@ -9,6 +9,19 @@ Public repository containing:
 
 > **No game source code is included.** All level/stage generators, story scripts, asset compilers, storyboard files, and full-game data remain private. Only the engine source code and the compiled demo data/ROMs are published here.
 
+## Engines created where none existed for *Another World*
+
+After checking existing official releases and homebrew ports, these custom *Another World*-style VM engines/modes in this repo target platforms or display modes with no prior *Another World* engine:
+
+- **Sega Master System** (`consoles/sms/`) — 160×100 pre-rendered shapes + scripts compiled to Z80 (no official or prior native engine port)
+- **Sega Game Gear** (`consoles/sms/`) — same Z80 engine targeting Game Gear hardware
+- **CHGame (ESP32 handheld)** (`chgame/BeyondTheFissure/`) — custom low-RAM engine for the CHGame handheld
+- **DOS CGA (4-color dithered)** & **DOS 80×50 coloured text mode** (`consoles/dos/`) — the 1991 DOS release only supported EGA/VGA
+- **Super Nintendo (SA-1)** (`consoles/snes/`) — custom SA-1 coprocessor engine (the 1992 release used a plain cartridge)
+- **Neural / HD renderer** (`src/neural/`, source only) — Vulkan/compute upscaled & painted-background renderer
+
+*(Note: other platforms in this repo—such as Amiga, DOS VGA/EGA, Mega Drive, SNES plain, 3DO, NES, GBC, GBA, Jaguar, Saturn, PICO-8, N64, DS, PS1, Dreamcast, 3DS, PSP, Vita, Switch, Wii U, PS2, GameCube, Wii, and Xbox—do have existing official releases or prior community/homebrew ports.)*
+
 ## Links
 
 - **Full game (itch.io):** https://tonym128.itch.io/beyond-the-fissure

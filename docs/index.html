@@ -314,6 +314,45 @@
     </section>
 
     <section>
+      <h2>Engines built where none existed for <em>Another World</em></h2>
+      <p>
+        We checked existing official releases and community homebrew ports. These custom VM engines and modes
+        in this repository target platforms or display modes that had no prior <em>Another World</em> engine:
+      </p>
+      <div class="grid">
+        <div class="card">
+          <h3>Sega Master System (<code>consoles/sms/</code>)</h3>
+          <p>160×100 pre-drawn shapes with scripts compiled to Z80 code. Neither an official port nor a prior native engine existed.</p>
+        </div>
+        <div class="card">
+          <h3>Sega Game Gear (<code>consoles/sms/</code>)</h3>
+          <p>Shared Z80 engine targeting Game Gear hardware and palette constraints.</p>
+        </div>
+        <div class="card">
+          <h3>CHGame / ESP32 (<code>chgame/BeyondTheFissure/</code>)</h3>
+          <p>Custom low-RAM engine built specifically for the CHGame handheld.</p>
+        </div>
+        <div class="card">
+          <h3>DOS CGA &amp; Text Mode (<code>consoles/dos/</code>)</h3>
+          <p>4-color dithered CGA and 80×50 coloured text mode — the original 1991 DOS release only supported EGA/VGA.</p>
+        </div>
+        <div class="card">
+          <h3>Super Nintendo SA-1 (<code>consoles/snes/</code>)</h3>
+          <p>Enhancement-chip engine using the SA-1 coprocessor (the 1992 SNES release used a plain cartridge).</p>
+        </div>
+        <div class="card">
+          <h3>Neural / HD Renderer (<code>src/neural/</code>)</h3>
+          <p>Custom Vulkan/compute renderer source (proprietary NVIDIA DLLs and paintings are excluded).</p>
+        </div>
+      </div>
+      <div class="note">
+        <strong>Prior ports exist on the other systems:</strong> Amiga, DOS VGA/EGA, Mega Drive, SNES plain, 3DO, NES,
+        GBC, GBA, Jaguar, Saturn, PICO-8, N64, DS, PS1, Dreamcast, 3DS, PSP, Vita, Switch, Wii U, PS2, GameCube, Wii,
+        and Xbox all have official releases or earlier community/homebrew ports.
+      </div>
+    </section>
+
+    <section>
       <h2>Environments &amp; platforms</h2>
       <div class="platforms">
         <div class="plat"><strong>Desktop / Web / Mobile</strong><span>Linux, Windows, macOS (build scripts), Web (WASM), Android, OUYA</span></div>
